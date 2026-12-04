@@ -43,6 +43,14 @@ Fonte da legenda: Poppins (instale no sistema ou troque com `--fonte`).
 A transcricao fica salva na pasta de saida; rodar de novo no mesmo video nao
 paga a transcricao outra vez.
 
+## Videos por link
+
+No painel, a aba "Link" aceita YouTube, Instagram, TikTok, Vimeo e outros sites
+suportados pelo yt-dlp (videos publicos ou nao listados, ate 3 horas). O yt-dlp
+e atualizado a cada inicio do container, porque o YouTube muda com frequencia.
+O YouTube as vezes bloqueia downloads vindos de servidores; nesse caso, envie o
+arquivo. Links para enderecos internos da rede sao recusados.
+
 ## Como funciona
 
 1. `transcricao.py` - extrai o audio e transcreve com tempo por palavra.

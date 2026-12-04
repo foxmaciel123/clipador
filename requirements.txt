@@ -4,3 +4,5 @@ faster-whisper
 fastapi
 uvicorn
 python-multipart
+yt-dlp[default]
+deno

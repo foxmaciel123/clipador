@@ -142,9 +142,24 @@ h2 { font-size: 24px; line-height: 1.2; font-weight: 740; font-stretch: 106%; ma
   background: var(--superficie); border: 1px solid var(--linha); border-radius: 14px;
   display: grid; grid-template-columns: 1.15fr 1fr; overflow: hidden;
 }
+.origem { margin: 14px; display: grid; grid-template-rows: auto 1fr; gap: 12px; }
+.alternar { display: inline-flex; justify-self: start; padding: 3px; border-radius: 10px; background: var(--papel); }
+.alternar button {
+  border: 0; background: transparent; padding: 7px 16px; border-radius: 8px; font-weight: 650; font-size: 14px;
+  color: var(--tinta-suave); cursor: pointer;
+}
+.alternar button[aria-selected=true] { background: var(--superficie); color: var(--tinta); box-shadow: 0 0 0 1px var(--linha); }
+.caixa-link {
+  border: 2px dashed var(--linha-forte); border-radius: 12px; min-height: 260px; padding: 28px 32px;
+  display: grid; align-content: center; gap: 10px;
+}
+.caixa-link:focus-within { border-color: var(--tinta); border-style: solid; }
+.caixa-link label { font-size: 21px; font-weight: 720; font-stretch: 104%; }
+.caixa-link input { min-height: 52px; font-size: 16px; }
+.caixa-link .pequeno { color: var(--tinta-suave); font-size: 14px; margin: 0; max-width: 56ch; }
 .soltar {
-  margin: 14px; border: 2px dashed var(--linha-forte); border-radius: 12px; min-height: 300px;
-  display: grid; place-items: center; text-align: center; padding: 28px; cursor: pointer; position: relative;
+  border: 2px dashed var(--linha-forte); border-radius: 12px; min-height: 300px;
+  display: grid; place-items: center; text-align: center; padding: 28px; cursor: pointer; position: relative; min-height: 260px;
   transition: border-color .15s, background .15s;
 }
 .soltar:hover, .soltar.sobre { border-color: var(--tinta); background: #F6F7F9; }
@@ -269,7 +284,9 @@ fieldset legend { padding: 0; }
   .cartao-entrada h1 { margin-top: 18px; font-size: 26px; }
   .envio { grid-template-columns: 1fr; }
   .opcoes { border-left: 0; border-top: 1px solid var(--linha); }
-  .soltar { min-height: 200px; }
+  .soltar, .caixa-link { min-height: 190px; }
+  .caixa-link { padding: 22px 18px; }
+  .caixa-link label { font-size: 18px; }
   .topo .dentro { gap: 16px; padding: 0 16px; }
   .conta .email { display: none; }
   main { padding: 24px 16px 64px; }
@@ -356,10 +373,15 @@ fieldset legend { padding: 0; }
     <!-- ---------- cortes ---------- -->
     <section id="vista-cortes" hidden>
       <h2>Novo corte</h2>
-      <p class="sub2">Envie um vídeo longo. O Clipador encontra os melhores trechos e devolve vídeos verticais com legenda.</p>
+      <p class="sub2">Envie um vídeo longo ou cole o link dele. O Clipador encontra os melhores trechos e devolve vídeos verticais com legenda.</p>
 
       <form id="form-envio" class="envio" novalidate>
-        <div class="soltar" id="soltar">
+        <div class="origem">
+        <div class="alternar" role="tablist" aria-label="De onde vem o vídeo">
+          <button type="button" role="tab" id="aba-arquivo" aria-selected="true" aria-controls="soltar" data-origem="arquivo">Arquivo</button>
+          <button type="button" role="tab" id="aba-link" aria-selected="false" aria-controls="caixa-link" data-origem="link">Link</button>
+        </div>
+        <div class="soltar" id="soltar" role="tabpanel" aria-labelledby="aba-arquivo">
           <input id="campo-video" name="video" type="file" accept="video/*,.mov,.mkv,.m4v,.avi" aria-label="Escolher vídeo">
           <div id="soltar-vazio">
             <div class="icone" aria-hidden="true"></div>
@@ -372,6 +394,12 @@ fieldset legend { padding: 0; }
             <div class="envio-barra" id="envio-barra" hidden><i></i></div>
             <span class="pequeno" id="envio-texto"></span>
           </div>
+        </div>
+        <div class="caixa-link" id="caixa-link" role="tabpanel" aria-labelledby="aba-link" hidden>
+          <label for="campo-link">Cole o link do vídeo</label>
+          <input id="campo-link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://www.youtube.com/watch?v=...">
+          <p class="pequeno">YouTube, Instagram, TikTok, Vimeo e outros sites de vídeo. O vídeo precisa ser público ou não listado e ter até 3 horas. Use vídeos seus ou de clientes que autorizaram.</p>
+        </div>
         </div>
 
         <div class="opcoes">
@@ -626,23 +654,49 @@ soltar.addEventListener("drop", e => {
   if (e.dataTransfer.files.length) { campoVideo.files = e.dataTransfer.files; mostrarArquivo(); }
 });
 
+let origem = "arquivo";
+document.querySelectorAll("[data-origem]").forEach(b => b.addEventListener("click", () => {
+  origem = b.dataset.origem;
+  document.querySelectorAll("[data-origem]").forEach(x => x.setAttribute("aria-selected", String(x === b)));
+  $("#soltar").hidden = origem !== "arquivo";
+  $("#caixa-link").hidden = origem !== "link";
+  $("#envio-erro").textContent = "";
+  if (origem === "link") $("#campo-link").focus();
+}));
+$("#campo-link").addEventListener("paste", () => setTimeout(() => $("#envio-erro").textContent = "", 0));
+
 document.querySelectorAll("[data-passo]").forEach(b => b.addEventListener("click", () => {
   const o = $("#qtd");
   o.value = o.textContent = Math.min(20, Math.max(1, Number(o.textContent) + Number(b.dataset.passo)));
 }));
 
-$("#form-envio").addEventListener("submit", ev => {
+$("#form-envio").addEventListener("submit", async ev => {
   ev.preventDefault();
-  const erro = $("#envio-erro"), f = campoVideo.files[0];
+  const erro = $("#envio-erro"), f = campoVideo.files[0], link = $("#campo-link").value.trim();
   const min = Number($("#dur-min").value), max = Number($("#dur-max").value);
   erro.textContent = "";
-  if (!f) { erro.textContent = "Escolha um vídeo primeiro."; return; }
+  if (origem === "arquivo" && !f) { erro.textContent = "Escolha um vídeo primeiro."; return; }
+  if (origem === "link" && !link) { erro.textContent = "Cole o link do vídeo."; $("#campo-link").focus(); return; }
   if (!(min >= 5 && max <= 180 && min < max)) { erro.textContent = "A duração vai de 5 a 180 segundos, e o mínimo precisa ser menor que o máximo."; return; }
   const dados = new FormData();
-  dados.append("video", f);
   dados.append("quantidade", $("#qtd").textContent);
   dados.append("minimo", min); dados.append("maximo", max);
   dados.append("enquadramento", ev.target.enquadramento.value);
+
+  if (origem === "link") {
+    dados.append("link", link);
+    const botao = $("#botao-gerar");
+    botao.disabled = true;
+    try {
+      await api("/api/jobs/link", { method: "POST", body: dados });
+      $("#campo-link").value = "";
+      aviso("Link recebido. O vídeo vai ser baixado e cortado.");
+      atualizarJobs();
+    } catch (e) { erro.textContent = e.message; }
+    finally { botao.disabled = false; }
+    return;
+  }
+  dados.append("video", f);
 
   const botao = $("#botao-gerar"), barra = $("#envio-barra"), texto = $("#envio-texto");
   const req = new XMLHttpRequest();
@@ -674,16 +728,22 @@ $("#form-envio").addEventListener("submit", ev => {
 
 /* ---------------- lista de videos ---------------- */
 function etapasHTML(job) {
-  const nomes = ["Transcrevendo", "Escolhendo", "Renderizando"];
+  const nomes = job.link ? ["Baixando", "Transcrevendo", "Escolhendo", "Renderizando"] : ["Transcrevendo", "Escolhendo", "Renderizando"];
+  const desloc = job.link ? 1 : 0;
   let atual = 0, detalhe = "";
   if (job.status === "na fila") {
     detalhe = job.na_frente ? `Na fila, ${job.na_frente} ${job.na_frente === 1 ? "vídeo" : "vídeos"} na frente` : "Começando...";
     atual = -1;
   } else {
     const p = job.progresso || { etapa: 1, feitos: 0 };
-    atual = p.etapa - 1;
-    if (p.etapa === 3 && p.total) detalhe = `Corte ${Math.min(p.feitos + 1, p.total)} de ${p.total}`;
-    else if (p.etapa === 1) detalhe = "Pode levar alguns minutos em vídeos longos";
+    if (p.etapa === 0) {
+      atual = 0;
+      detalhe = p.pct ? `${p.pct}% baixado` : "Conectando ao site...";
+    } else {
+      atual = p.etapa - 1 + desloc;
+      if (p.etapa === 3 && p.total) detalhe = `Corte ${Math.min(p.feitos + 1, p.total)} de ${p.total}`;
+      else if (p.etapa === 1) detalhe = "Pode levar alguns minutos em vídeos longos";
+    }
   }
   const partes = nomes.map((n, i) => `<b class="${i < atual ? "feita" : i === atual ? "atual" : ""}">${n}</b>`).join("");
   return `<div class="etapas" aria-label="Andamento">${partes}<span class="detalhe">${esc(detalhe)}</span></div>`;
@@ -724,6 +784,12 @@ function cortesHTML(job) {
 function jobHTML(job) {
   const p = job.parametros;
   const meta = `${quando(job.criado)}. ${p.quantidade} ${p.quantidade === 1 ? "corte" : "cortes"} de ${p.min} a ${p.max} s, enquadramento ${NOMES_ENQ[p.enquadramento] || p.enquadramento}.`;
+  let origemHTML = "";
+  if (job.link) {
+    let site = job.link;
+    try { site = new URL(job.link).hostname.replace(/^www\./, ""); } catch (e) {}
+    origemHTML = ` Link do <a class="link" href="${esc(job.link)}" target="_blank" rel="noopener noreferrer">${esc(site)}</a>.`;
+  }
   let acoes = "", corpo = "";
   if (job.status === "pronto") {
     const n = (job.cortes || []).length;
@@ -739,13 +805,13 @@ function jobHTML(job) {
     corpo = etapasHTML(job);
   }
   return `<div class="video-topo">
-      <div><h3 class="video-nome">${esc(job.nome)}</h3><p class="video-meta">${esc(meta)}</p></div>
+      <div><h3 class="video-nome">${esc(job.nome)}</h3><p class="video-meta">${esc(meta)}${origemHTML}</p></div>
       <div class="video-acoes">${acoes}</div>
     </div>${corpo}`;
 }
 
 function assinatura(job) {
-  return JSON.stringify([job.status, job.progresso, job.na_frente, (job.cortes || []).length, job.erro, job.selecao]);
+  return JSON.stringify([job.status, job.progresso, job.na_frente, (job.cortes || []).length, job.erro, job.selecao, job.nome]);
 }
 
 function desenharLista(jobs) {
