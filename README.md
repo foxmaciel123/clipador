@@ -7,8 +7,12 @@ palavra por palavra, mais um `cortes.json` com titulo, nota e legenda do post.
 
     docker compose up -d --build
 
-Abra http://IP-DO-SERVIDOR:8080. No primeiro acesso o painel pede para criar a
-senha (usuario `pixelpro`). As chaves de IA sao coladas no proprio painel.
+Abra http://IP-DO-SERVIDOR:8080. No primeiro acesso o painel pede o e-mail e a
+senha do administrador. Com `CLIPADOR_EMAIL_PADRAO` definido, o e-mail ja vem
+preenchido e so ele e aceito. As chaves de IA sao coladas em Configuracoes.
+
+Esqueceu a senha? Apague a chave "admin" de `<dados>/config.json` no servidor e
+o painel volta a pedir o primeiro acesso.
 Envie o video, acompanhe a fila e baixe os cortes. Um video por vez.
 
 ## Instalar sem Docker (linha de comando)

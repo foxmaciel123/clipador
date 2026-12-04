@@ -3,152 +3,873 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clipador</title>
+<meta name="robots" content="noindex">
+<title>Clipador · PIXEL PRO</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='9' y='2' width='14' height='28' rx='3' fill='%2314213D'/%3E%3Crect x='11' y='19' width='10' height='3' rx='1' fill='%23FFE14D'/%3E%3C/svg%3E">
 <style>
-  :root { --fundo:#0e0f13; --cartao:#181a21; --borda:#2a2d38; --texto:#eceef4; --suave:#9499a8; --cor:#ffd60a; --erro:#ff6b6b; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
-  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.02em; }
-  h1 span { color: var(--cor); }
-  .sub { color: var(--suave); margin: 0 0 24px; }
-  .cartao { background: var(--cartao); border:1px solid var(--borda); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
-  form { display:grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items:end; }
-  .cheio { grid-column: 1 / -1; }
-  label { display:block; font-size: 13px; color: var(--suave); margin-bottom: 4px; }
-  input, select { width:100%; padding: 10px; border-radius: 9px; border:1px solid var(--borda); background:#0f1116; color:var(--texto); font: inherit; }
-  button { padding: 11px 18px; border:0; border-radius: 9px; background: var(--cor); color:#111; font: inherit; font-weight: 700; cursor: pointer; }
-  button:disabled { opacity:.5; cursor: wait; }
-  button.leve { background: transparent; color: var(--suave); border:1px solid var(--borda); font-weight: 500; padding: 6px 12px; font-size: 13px; }
-  .topo { display:flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
-  .nome { font-weight: 600; overflow-wrap: anywhere; }
-  .selo { font-size: 12px; padding: 3px 10px; border-radius: 99px; border:1px solid var(--borda); color: var(--suave); white-space: nowrap; }
-  .selo.pronto { color:#111; background: var(--cor); border-color: var(--cor); }
-  .selo.erro { color: var(--erro); border-color: var(--erro); }
-  .cortes { display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 14px; }
-  .corte video { width:100%; aspect-ratio: 9/16; background:#000; border-radius: 10px; }
-  .corte .titulo { font-size: 14px; font-weight: 600; margin: 6px 0 2px; }
-  .corte .meta { font-size: 12px; color: var(--suave); }
-  .corte a { color: var(--cor); font-size: 13px; }
-  pre { white-space: pre-wrap; color: var(--erro); font-size: 12px; margin: 10px 0 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  .meta { font-size: 13px; color: var(--suave); font-weight: 400; }
-  #aviso { color: var(--suave); font-size: 14px; margin-top: 10px; min-height: 20px; }
-  @media (max-width: 640px) { form { grid-template-columns: 1fr 1fr; } }
+@font-face {
+  font-family: "Archivo"; font-style: normal; font-display: swap;
+  font-weight: 100 900; font-stretch: 62% 125%;
+  src: url(/estatico/archivo-latin-wdth-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Archivo"; font-style: normal; font-display: swap;
+  font-weight: 100 900; font-stretch: 62% 125%;
+  src: url(/estatico/archivo-latin-ext-wdth-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+2C60-2C7F,U+A720-A7FF;
+}
+
+:root {
+  --papel: #ECEEF1;        /* fundo de estudio, cinza frio */
+  --superficie: #FFFFFF;
+  --tinta: #14213D;        /* azul tinta: texto e acoes */
+  --tinta-suave: #535C6B;
+  --linha: #D3D8E0;
+  --linha-forte: #AEB6C3;
+  --tela: #0E1830;         /* fundo dos quadros 9:16 */
+  --marca: #FFE14D;        /* amarelo da legenda: o destaque do produto */
+  --alerta: #B42335;
+  --alerta-fundo: #FBEAEC;
+  --raio-tela: 18px;
+  --raio: 10px;
+  --fonte: "Archivo", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh;
+  background: var(--papel); color: var(--tinta);
+  font: 400 15px/1.55 var(--fonte); font-stretch: 100%;
+}
+button, input, select { font: inherit; color: inherit; }
+a { color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2px; border-radius: 6px; }
+.escuro :focus-visible { outline-color: var(--marca); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- marca ---------- */
+.marca {
+  font-weight: 820; font-stretch: 125%; font-size: 22px; letter-spacing: -0.01em;
+  display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+}
+.marca-icone { width: 14px; height: 26px; border-radius: 4px; background: var(--tinta); position: relative; flex: none; }
+.marca-icone::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: 6px; height: 4px; border-radius: 1px; background: var(--marca); }
+.marca small { font-size: 12px; font-weight: 500; font-stretch: 100%; color: var(--tinta-suave); letter-spacing: 0; }
+
+/* ---------- botoes e campos ---------- */
+.botao {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 20px; border-radius: var(--raio); border: 1.5px solid var(--tinta);
+  background: var(--tinta); color: #fff; font-weight: 650; cursor: pointer; text-decoration: none;
+  transition: background .15s, color .15s, transform .05s;
+}
+.botao:hover { background: #22325A; border-color: #22325A; }
+.botao:active { transform: translateY(1px); }
+.botao:disabled { opacity: .55; cursor: progress; }
+.botao.secundario { background: transparent; color: var(--tinta); }
+.botao.secundario:hover { background: var(--superficie); }
+.botao.pequeno { min-height: 34px; padding: 0 12px; font-size: 14px; border-width: 1px; }
+.botao.perigo { background: transparent; color: var(--alerta); border-color: transparent; }
+.botao.perigo:hover { background: var(--alerta-fundo); }
+.link { background: none; border: 0; padding: 0; color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-weight: 600; }
+
+.campo { display: grid; gap: 6px; }
+.campo label, .rotulo { font-size: 14px; font-weight: 600; }
+.campo .ajuda { font-size: 13px; color: var(--tinta-suave); }
+input[type=email], input[type=password], input[type=text], input[type=number] {
+  width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px;
+  border: 1.5px solid var(--linha-forte); background: var(--superficie);
+}
+input:focus-visible { outline: none; border-color: var(--tinta); box-shadow: 0 0 0 3px rgba(20,33,61,.15); }
+input[readonly] { background: var(--papel); color: var(--tinta-suave); }
+.erro-form { color: var(--alerta); font-size: 14px; min-height: 22px; margin: 0; }
+
+/* ---------- entrada (login e primeiro acesso) ---------- */
+#tela-entrada {
+  min-height: 100vh; display: grid; place-items: center; padding: 32px 20px;
+}
+.entrada {
+  width: min(900px, 100%); display: grid; grid-template-columns: 300px 1fr; gap: 72px; align-items: center;
+}
+.quadro {
+  aspect-ratio: 9 / 16; border-radius: 28px; background: var(--tela); position: relative; overflow: hidden;
+  box-shadow: inset 0 0 0 6px #1D2A48;
+}
+.quadro .barras { position: absolute; top: 18px; left: 18px; right: 18px; display: flex; gap: 4px; }
+.quadro .barras i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.25); overflow: hidden; }
+.quadro .barras i:first-child::before { content: ""; display: block; height: 100%; width: 100%; background: #fff; }
+.quadro .barras i:nth-child(2)::before { content: ""; display: block; height: 100%; width: 0; background: #fff; animation: encher 7.2s linear infinite; }
+@keyframes encher { to { width: 100%; } }
+.legenda-demo {
+  position: absolute; left: 16px; right: 16px; bottom: 24%; text-align: center;
+  font-weight: 860; font-stretch: 112%; font-size: 27px; line-height: 1.12; text-transform: uppercase;
+  color: #fff; paint-order: stroke fill; -webkit-text-stroke: 5px #000; text-shadow: 0 3px 0 rgba(0,0,0,.35);
+}
+.legenda-demo span { display: none; }
+.legenda-demo span.ativa { display: block; }
+.legenda-demo b { font-weight: inherit; transition: color .08s; }
+.legenda-demo b.falando { color: var(--marca); }
+
+.cartao-entrada h1 { font-size: 30px; line-height: 1.15; font-weight: 760; font-stretch: 108%; margin: 28px 0 6px; letter-spacing: -0.01em; }
+.cartao-entrada p.sub { color: var(--tinta-suave); margin: 0 0 26px; max-width: 46ch; }
+.cartao-entrada form { display: grid; gap: 16px; max-width: 380px; }
+.cartao-entrada .botao { width: 100%; margin-top: 4px; }
+
+/* ---------- app ---------- */
+.topo {
+  position: sticky; top: 0; z-index: 5; background: rgba(236,238,241,.92); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--linha);
+}
+.topo .dentro { max-width: 1180px; margin: 0 auto; padding: 0 24px; height: 68px; display: flex; align-items: center; gap: 36px; }
+.abas { display: flex; gap: 4px; height: 100%; }
+.abas a {
+  display: flex; align-items: center; padding: 0 14px; text-decoration: none; color: var(--tinta-suave);
+  font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.abas a[aria-current=page] { color: var(--tinta); border-bottom-color: var(--tinta); }
+.abas a:hover { color: var(--tinta); }
+.conta { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--tinta-suave); }
+
+main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+h2 { font-size: 24px; line-height: 1.2; font-weight: 740; font-stretch: 106%; margin: 0 0 4px; letter-spacing: -0.005em; }
+.sub2 { color: var(--tinta-suave); margin: 0 0 18px; }
+
+/* envio */
+.envio {
+  background: var(--superficie); border: 1px solid var(--linha); border-radius: 14px;
+  display: grid; grid-template-columns: 1.15fr 1fr; overflow: hidden;
+}
+.soltar {
+  margin: 14px; border: 2px dashed var(--linha-forte); border-radius: 12px; min-height: 300px;
+  display: grid; place-items: center; text-align: center; padding: 28px; cursor: pointer; position: relative;
+  transition: border-color .15s, background .15s;
+}
+.soltar:hover, .soltar.sobre { border-color: var(--tinta); background: #F6F7F9; }
+.soltar.sobre { border-style: solid; }
+.soltar input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.soltar .grande { font-size: 21px; font-weight: 720; font-stretch: 104%; margin: 14px 0 4px; }
+.soltar .pequeno { color: var(--tinta-suave); font-size: 14px; margin: 0; }
+.soltar .icone { width: 34px; height: 60px; margin: 0 auto; border-radius: 7px; border: 2.5px solid var(--tinta); position: relative; }
+.soltar .icone::after { content: ""; position: absolute; left: 5px; right: 5px; bottom: 11px; height: 6px; border-radius: 2px; background: var(--marca); }
+.arquivo-escolhido { display: grid; gap: 6px; justify-items: center; }
+.arquivo-escolhido strong { font-size: 18px; overflow-wrap: anywhere; }
+.envio-barra { width: min(320px, 80%); height: 8px; border-radius: 4px; background: var(--papel); overflow: hidden; margin-top: 8px; }
+.envio-barra i { display: block; height: 100%; width: 0; background: var(--tinta); transition: width .2s; }
+
+.opcoes { padding: 26px 28px; border-left: 1px solid var(--linha); display: grid; gap: 22px; align-content: start; }
+.linha-opcao { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.contador { display: inline-flex; align-items: center; border: 1.5px solid var(--linha-forte); border-radius: 8px; overflow: hidden; }
+.contador button { width: 40px; height: 40px; border: 0; background: var(--superficie); cursor: pointer; font-size: 20px; font-weight: 500; }
+.contador button:hover { background: var(--papel); }
+.contador output { min-width: 42px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.duracao { display: flex; align-items: center; gap: 8px; color: var(--tinta-suave); font-size: 14px; }
+.duracao input { width: 74px; min-height: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+fieldset legend { padding: 0; }
+.enquadramentos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.enquadramentos label {
+  border: 1.5px solid var(--linha); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: grid; gap: 2px;
+  transition: border-color .12s, background .12s;
+}
+.enquadramentos label:hover { border-color: var(--linha-forte); }
+.enquadramentos input { position: absolute; opacity: 0; pointer-events: none; }
+.enquadramentos label:has(input:checked) { border-color: var(--tinta); background: #F3F5F8; box-shadow: inset 0 0 0 1px var(--tinta); }
+.enquadramentos label:has(input:focus-visible) { outline: 3px solid var(--tinta); outline-offset: 2px; }
+.enquadramentos strong { font-size: 14px; }
+.enquadramentos span { font-size: 13px; color: var(--tinta-suave); line-height: 1.35; }
+.opcoes .botao { width: 100%; }
+
+.aviso-ia {
+  margin-top: 16px; display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 12px 16px; border-radius: 10px; background: #FFF8D6; border: 1px solid #EBD77A; font-size: 14px;
+}
+
+/* lista de videos */
+.secao-videos { margin-top: 44px; }
+.vazio { border: 1px dashed var(--linha-forte); border-radius: 14px; padding: 40px; text-align: center; color: var(--tinta-suave); }
+.video { border-top: 1px solid var(--linha); padding: 26px 0 30px; }
+.video:first-of-type { border-top: 0; }
+.video-topo { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.video-nome { font-size: 19px; font-weight: 700; font-stretch: 102%; margin: 0; overflow-wrap: anywhere; }
+.video-meta { font-size: 14px; color: var(--tinta-suave); margin: 2px 0 0; }
+.video-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* etapas no estilo da legenda: a etapa atual ganha o amarelo */
+.etapas { display: flex; gap: 6px 4px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+.etapas b {
+  font-weight: 840; font-stretch: 112%; text-transform: uppercase; font-size: 17px; letter-spacing: .01em;
+  padding: 3px 9px; border-radius: 6px; color: var(--linha-forte);
+}
+.etapas b.feita { color: var(--tinta); }
+.etapas b.atual { background: var(--marca); color: var(--tinta); animation: pulso 1.6s ease-in-out infinite; }
+@keyframes pulso { 50% { background: #FFEE9A; } }
+.etapas .detalhe { font-size: 14px; color: var(--tinta-suave); margin-left: 10px; }
+
+.falha { margin-top: 16px; background: var(--alerta-fundo); border: 1px solid #EDC2C8; border-radius: 10px; padding: 14px 16px; }
+.falha p { margin: 0; color: var(--alerta); font-weight: 600; }
+.falha details { margin-top: 8px; font-size: 13px; }
+.falha pre { white-space: pre-wrap; max-height: 220px; overflow: auto; background: #fff; padding: 10px; border-radius: 8px; font-size: 12px; }
+
+/* linha do tempo do video original */
+.linha-tempo { margin-top: 20px; }
+.linha-tempo .rotulo-tempo { font-size: 13px; color: var(--tinta-suave); display: flex; justify-content: space-between; margin-bottom: 6px; }
+.trilho { position: relative; height: 30px; border-radius: 6px; background: repeating-linear-gradient(90deg, #DDE1E7 0 2px, transparent 2px 10px), #E6E9EE; }
+.trilho button {
+  position: absolute; top: 0; bottom: 0; min-width: 18px; border: 0; padding: 0; border-radius: 4px;
+  background: var(--marca); box-shadow: inset 0 0 0 1.5px #C9A800; cursor: pointer;
+  font-weight: 800; font-size: 12px; color: var(--tinta); display: grid; place-items: center;
+}
+.trilho button:hover, .trilho button.realce { background: var(--tinta); color: #fff; box-shadow: none; }
+.nota-selecao { font-size: 13px; color: var(--tinta-suave); margin: 8px 0 0; }
+
+.cortes { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 26px 20px; margin-top: 22px; }
+.corte { display: grid; gap: 8px; align-content: start; scroll-margin-top: 90px; }
+.corte .tela { position: relative; aspect-ratio: 9 / 16; border-radius: var(--raio-tela); overflow: hidden; background: var(--tela); }
+.corte.realce .tela { box-shadow: 0 0 0 3px var(--marca), 0 0 0 5px var(--tinta); }
+.corte video { width: 100%; height: 100%; display: block; object-fit: contain; background: var(--tela); }
+.corte .numero {
+  position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px;
+  background: var(--marca); color: var(--tinta); font-weight: 850; font-size: 14px; display: grid; place-items: center; pointer-events: none;
+}
+.corte h4 { margin: 4px 0 0; font-size: 15px; line-height: 1.3; font-weight: 680; }
+.corte .meta { font-size: 13px; color: var(--tinta-suave); margin: 0; font-variant-numeric: tabular-nums; }
+.corte .texto-post { font-size: 13px; line-height: 1.45; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--superficie); border: 1px solid var(--linha); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.corte .acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* configuracoes */
+.config { display: grid; gap: 28px; max-width: 760px; }
+.painel { background: var(--superficie); border: 1px solid var(--linha); border-radius: 14px; padding: 26px 28px; }
+.painel h3 { font-size: 19px; margin: 0 0 4px; font-weight: 720; }
+.painel .sub2 { margin-bottom: 20px; max-width: 64ch; }
+.chave { display: grid; grid-template-columns: 170px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--linha); }
+.chave:first-of-type { border-top: 0; padding-top: 0; }
+.chave .nome strong { display: block; }
+.chave .nome span { font-size: 13px; color: var(--tinta-suave); }
+.estado-chave { font-size: 13px; font-weight: 650; white-space: nowrap; }
+.estado-chave.sim::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1F8A5B; margin-right: 6px; }
+.estado-chave.nao { color: var(--tinta-suave); }
+.form-senha { display: grid; gap: 14px; max-width: 380px; }
+
+/* aviso flutuante */
+.toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  background: var(--tinta); color: #fff; padding: 12px 18px; border-radius: 10px; font-weight: 600; font-size: 14px;
+  transition: opacity .18s, transform .18s; z-index: 20; max-width: calc(100% - 40px);
+}
+.toast.mostrar { opacity: 1; transform: translate(-50%, 0); }
+.toast.ruim { background: var(--alerta); }
+
+@media (max-width: 860px) {
+  .entrada { grid-template-columns: 1fr; gap: 28px; justify-items: center; }
+  .entrada .quadro { width: 190px; }
+  .legenda-demo { font-size: 17px; -webkit-text-stroke-width: 4px; }
+  .cartao-entrada { width: 100%; max-width: 380px; }
+  .cartao-entrada h1 { margin-top: 18px; font-size: 26px; }
+  .envio { grid-template-columns: 1fr; }
+  .opcoes { border-left: 0; border-top: 1px solid var(--linha); }
+  .soltar { min-height: 200px; }
+  .topo .dentro { gap: 16px; padding: 0 16px; }
+  .conta .email { display: none; }
+  main { padding: 24px 16px 64px; }
+  .chave { grid-template-columns: 1fr; gap: 8px; }
+  .cortes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 14px; }
+}
+@media (max-width: 560px) {
+  .marca small { display: none; }
+  .topo .dentro { flex-wrap: wrap; height: auto; padding-top: 12px; gap: 0 12px; }
+  .abas { order: 3; width: 100%; height: 46px; margin-top: 6px; }
+  .abas a { padding: 0 12px 0 0; margin-right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 </style>
 </head>
 <body>
-<main>
-  <h1>Clip<span>ador</span></h1>
-  <p class="sub">Envie um vídeo longo e receba os cortes verticais legendados.</p>
 
-  <div class="cartao">
-    <form id="form">
-      <div class="cheio"><label for="video">Vídeo</label><input id="video" name="video" type="file" accept="video/*" required></div>
-      <div><label for="quantidade">Cortes</label><input id="quantidade" name="quantidade" type="number" min="1" max="20" value="5"></div>
-      <div><label for="minimo">Mínimo (s)</label><input id="minimo" name="minimo" type="number" min="5" max="170" value="20"></div>
-      <div><label for="maximo">Máximo (s)</label><input id="maximo" name="maximo" type="number" min="10" max="180" value="60"></div>
-      <div><label for="enquadramento">Enquadramento</label>
-        <select id="enquadramento" name="enquadramento">
-          <option value="auto">Automático</option>
-          <option value="crop">Uma pessoa</option>
-          <option value="split">Duas pessoas</option>
-          <option value="fit">Quadro inteiro (loja/produto)</option>
-        </select></div>
-      <div class="cheio"><button id="enviar" type="submit">Gerar cortes</button><div id="aviso"></div></div>
-    </form>
+<!-- ===================== entrada ===================== -->
+<div id="tela-entrada" hidden>
+  <div class="entrada">
+    <div class="quadro escuro" aria-hidden="true">
+      <div class="barras"><i></i><i></i><i></i></div>
+      <div class="legenda-demo" id="legenda-demo">
+        <span><b>Seu</b> <b>vídeo</b> <b>longo</b></span>
+        <span><b>vira</b> <b>vários</b> <b>cortes</b></span>
+        <span><b>prontos</b> <b>pra</b> <b>postar</b></span>
+      </div>
+    </div>
+
+    <div class="cartao-entrada">
+      <span class="marca"><span class="marca-icone"></span>Clipador <small>PIXEL PRO</small></span>
+
+      <section id="form-login" hidden>
+        <h1>Entrar no painel</h1>
+        <p class="sub">Use o e-mail e a senha de acesso da agência.</p>
+        <form id="login" novalidate>
+          <div class="campo"><label for="login-email">E-mail</label>
+            <input id="login-email" name="email" type="email" autocomplete="username" required></div>
+          <div class="campo"><label for="login-senha">Senha</label>
+            <input id="login-senha" name="senha" type="password" autocomplete="current-password" required></div>
+          <p class="erro-form" id="login-erro" role="alert"></p>
+          <button class="botao" type="submit">Entrar</button>
+        </form>
+      </section>
+
+      <section id="form-inicio" hidden>
+        <h1>Criar o acesso</h1>
+        <p class="sub">Primeiro acesso ao painel. Defina a senha que você vai usar para entrar daqui para frente.</p>
+        <form id="inicio" novalidate>
+          <div class="campo"><label for="inicio-email">E-mail</label>
+            <input id="inicio-email" name="email" type="email" autocomplete="username" required></div>
+          <div class="campo"><label for="inicio-senha">Senha</label>
+            <input id="inicio-senha" name="senha" type="password" autocomplete="new-password" minlength="8" required>
+            <span class="ajuda">Pelo menos 8 caracteres.</span></div>
+          <div class="campo"><label for="inicio-repetir">Repita a senha</label>
+            <input id="inicio-repetir" type="password" autocomplete="new-password" minlength="8" required></div>
+          <p class="erro-form" id="inicio-erro" role="alert"></p>
+          <button class="botao" type="submit">Criar acesso e entrar</button>
+        </form>
+      </section>
+    </div>
   </div>
+</div>
 
-  <details class="cartao" id="chaves">
-    <summary>Chaves de IA <span id="resumo-chaves" class="meta"></span></summary>
-    <p class="meta">Groq ou OpenAI: transcrição rápida. Anthropic (ou as outras): escolha dos melhores momentos. Sem chave, a transcrição roda no servidor (mais lenta) e a escolha é por regras (cortes piores). Campo vazio mantém a chave atual.</p>
-    <form id="form-chaves">
-      <div class="cheio"><label>Groq <span id="st-GROQ_API_KEY"></span></label><input name="GROQ_API_KEY" type="password" autocomplete="off" placeholder="gsk_..."></div>
-      <div class="cheio"><label>OpenAI <span id="st-OPENAI_API_KEY"></span></label><input name="OPENAI_API_KEY" type="password" autocomplete="off" placeholder="sk-..."></div>
-      <div class="cheio"><label>Anthropic <span id="st-ANTHROPIC_API_KEY"></span></label><input name="ANTHROPIC_API_KEY" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
-      <div class="cheio"><button type="submit">Salvar chaves</button> <span id="aviso-chaves" class="meta"></span></div>
-    </form>
-  </details>
+<!-- ===================== app ===================== -->
+<div id="tela-app" hidden>
+  <header class="topo">
+    <div class="dentro">
+      <a class="marca" href="#/cortes"><span class="marca-icone"></span>Clipador <small>PIXEL PRO</small></a>
+      <nav class="abas" aria-label="Seções">
+        <a href="#/cortes" data-aba="cortes">Cortes</a>
+        <a href="#/configuracoes" data-aba="configuracoes">Configurações</a>
+      </nav>
+      <div class="conta">
+        <span class="email" id="conta-email"></span>
+        <button class="botao secundario pequeno" id="botao-sair" type="button">Sair</button>
+      </div>
+    </div>
+  </header>
 
-  <div id="lista"></div>
-</main>
+  <main>
+    <!-- ---------- cortes ---------- -->
+    <section id="vista-cortes" hidden>
+      <h2>Novo corte</h2>
+      <p class="sub2">Envie um vídeo longo. O Clipador encontra os melhores trechos e devolve vídeos verticais com legenda.</p>
+
+      <form id="form-envio" class="envio" novalidate>
+        <div class="soltar" id="soltar">
+          <input id="campo-video" name="video" type="file" accept="video/*,.mov,.mkv,.m4v,.avi" aria-label="Escolher vídeo">
+          <div id="soltar-vazio">
+            <div class="icone" aria-hidden="true"></div>
+            <p class="grande">Arraste o vídeo para cá</p>
+            <p class="pequeno">ou clique para escolher. MP4, MOV, MKV, WEBM, M4V ou AVI.</p>
+          </div>
+          <div id="soltar-arquivo" class="arquivo-escolhido" hidden>
+            <strong id="arquivo-nome"></strong>
+            <span class="pequeno" id="arquivo-tamanho"></span>
+            <div class="envio-barra" id="envio-barra" hidden><i></i></div>
+            <span class="pequeno" id="envio-texto"></span>
+          </div>
+        </div>
+
+        <div class="opcoes">
+          <div class="linha-opcao">
+            <div><div class="rotulo" id="rot-qtd">Quantidade de cortes</div></div>
+            <div class="contador" role="group" aria-labelledby="rot-qtd">
+              <button type="button" data-passo="-1" aria-label="Menos um corte">−</button>
+              <output id="qtd" aria-live="polite">5</output>
+              <button type="button" data-passo="1" aria-label="Mais um corte">+</button>
+            </div>
+          </div>
+
+          <div class="linha-opcao">
+            <div class="rotulo">Duração de cada corte</div>
+            <div class="duracao">
+              <input id="dur-min" type="number" min="5" max="170" value="20" aria-label="Duração mínima em segundos"> a
+              <input id="dur-max" type="number" min="10" max="180" value="60" aria-label="Duração máxima em segundos"> s
+            </div>
+          </div>
+
+          <fieldset style="border:0;padding:0;margin:0;min-width:0">
+            <legend class="rotulo">Enquadramento</legend>
+            <div class="enquadramentos">
+              <label><input type="radio" name="enquadramento" value="auto" checked><strong>Automático</strong><span>Detecta o tipo de vídeo</span></label>
+              <label><input type="radio" name="enquadramento" value="crop"><strong>Uma pessoa</strong><span>Recorte no rosto de quem fala</span></label>
+              <label><input type="radio" name="enquadramento" value="split"><strong>Duas pessoas</strong><span>Podcast, um acima do outro</span></label>
+              <label><input type="radio" name="enquadramento" value="fit"><strong>Loja ou produto</strong><span>Quadro inteiro, nada cortado</span></label>
+            </div>
+          </fieldset>
+
+          <div>
+            <p class="erro-form" id="envio-erro" role="alert"></p>
+            <button class="botao" id="botao-gerar" type="submit">Gerar cortes</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="aviso-ia" id="aviso-ia" hidden>
+        <span>A escolha dos momentos está sem IA, então os cortes saem piores. Adicione uma chave para melhorar.</span>
+        <a class="botao secundario pequeno" href="#/configuracoes">Adicionar chave</a>
+      </div>
+
+      <section class="secao-videos" aria-labelledby="titulo-videos">
+        <h2 id="titulo-videos">Seus vídeos</h2>
+        <div id="lista"></div>
+      </section>
+    </section>
+
+    <!-- ---------- configuracoes ---------- -->
+    <section id="vista-configuracoes" hidden>
+      <h2>Configurações</h2>
+      <p class="sub2">Chaves de IA e senha de acesso.</p>
+      <div class="config">
+        <div class="painel">
+          <h3>Chaves de IA</h3>
+          <p class="sub2">A transcrição usa Groq ou OpenAI. A escolha dos melhores momentos usa Anthropic, OpenAI ou Groq, nessa ordem. Sem nenhuma chave, tudo roda no próprio servidor: funciona, mas é mais lento e os cortes ficam piores.</p>
+          <form id="form-chaves" novalidate>
+            <div class="chave">
+              <div class="nome"><strong>Groq</strong><span>Transcrição rápida e barata</span></div>
+              <input name="GROQ_API_KEY" type="password" autocomplete="off" placeholder="Cole a chave gsk_..." aria-label="Chave da Groq">
+              <div class="estado-chave" data-chave="GROQ_API_KEY"></div>
+            </div>
+            <div class="chave">
+              <div class="nome"><strong>OpenAI</strong><span>Transcrição e escolha</span></div>
+              <input name="OPENAI_API_KEY" type="password" autocomplete="off" placeholder="Cole a chave sk-..." aria-label="Chave da OpenAI">
+              <div class="estado-chave" data-chave="OPENAI_API_KEY"></div>
+            </div>
+            <div class="chave">
+              <div class="nome"><strong>Anthropic</strong><span>Escolha dos momentos</span></div>
+              <input name="ANTHROPIC_API_KEY" type="password" autocomplete="off" placeholder="Cole a chave sk-ant-..." aria-label="Chave da Anthropic">
+              <div class="estado-chave" data-chave="ANTHROPIC_API_KEY"></div>
+            </div>
+            <p class="erro-form" id="chaves-erro" role="alert"></p>
+            <button class="botao" type="submit">Salvar chaves</button>
+          </form>
+        </div>
+
+        <div class="painel">
+          <h3>Senha de acesso</h3>
+          <p class="sub2">Ao trocar a senha, as outras sessões abertas são encerradas.</p>
+          <form id="form-senha" class="form-senha" novalidate>
+            <div class="campo"><label for="senha-atual">Senha atual</label>
+              <input id="senha-atual" name="atual" type="password" autocomplete="current-password" required></div>
+            <div class="campo"><label for="senha-nova">Nova senha</label>
+              <input id="senha-nova" name="nova" type="password" autocomplete="new-password" minlength="8" required>
+              <span class="ajuda">Pelo menos 8 caracteres.</span></div>
+            <div class="campo"><label for="senha-repetir">Repita a nova senha</label>
+              <input id="senha-repetir" type="password" autocomplete="new-password" minlength="8" required></div>
+            <p class="erro-form" id="senha-erro" role="alert"></p>
+            <div><button class="botao" type="submit">Trocar senha</button></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script>
-const lista = document.getElementById('lista'), aviso = document.getElementById('aviso');
-const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let assinatura = '';
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const NOMES_ENQ = { auto: "automático", crop: "uma pessoa", split: "duas pessoas", fit: "loja ou produto" };
+const estado = { email: null, chaves: {}, jobs: [], assinaturas: {}, timer: null };
 
-function desenhar(jobs) {
-  const nova = JSON.stringify(jobs.map(j => [j.id, j.status]));
-  if (nova === assinatura) return;      // nao redesenha (e nao interrompe video tocando) se nada mudou
-  assinatura = nova;
-  lista.innerHTML = jobs.map(j => {
-    const cls = j.status === 'pronto' ? 'pronto' : j.status === 'erro' ? 'erro' : '';
-    const cortes = (j.cortes || []).map(c => `
-      <div class="corte">
-        <video controls preload="metadata" src="/arquivos/${j.id}/${esc(c.arquivo)}"></video>
-        <div class="titulo">${esc(c.titulo)}</div>
-        <div class="meta">nota ${Math.round(c.nota)} · ${Math.round(c.duracao)}s</div>
-        ${c.legenda_post ? `<div class="meta">${esc(c.legenda_post)}</div>` : ''}
-        <a href="/arquivos/${j.id}/${esc(c.arquivo)}?baixar=1">Baixar</a>
-      </div>`).join('');
-    const fim = j.status === 'pronto' || j.status === 'erro';
-    return `<div class="cartao">
-      <div class="topo"><div class="nome">${esc(j.nome)}</div>
-        <div><span class="selo ${cls}">${esc(j.status)}</span>
-        ${fim ? `<button class="leve" data-apagar="${j.id}">Apagar</button>` : ''}</div></div>
-      ${j.erro ? `<pre>${esc(j.erro)}</pre>` : ''}
-      ${cortes ? `<div class="cortes">${cortes}</div>` : ''}
-    </div>`;
-  }).join('');
-}
-
-async function atualizar() {
-  try { desenhar(await (await fetch('/api/jobs')).json()); } catch (e) {}
-}
-
-lista.addEventListener('click', async e => {
-  const id = e.target.dataset.apagar;
-  if (!id) return;
-  e.target.disabled = true;
-  await fetch('/api/jobs/' + id, { method: 'DELETE' });
-  atualizar();
-});
-
-document.getElementById('form').addEventListener('submit', e => {
-  e.preventDefault();
-  const botao = document.getElementById('enviar');
-  const req = new XMLHttpRequest();
-  req.open('POST', '/api/jobs');
-  req.upload.onprogress = ev => { if (ev.lengthComputable) aviso.textContent = 'Enviando... ' + Math.round(ev.loaded / ev.total * 100) + '%'; };
-  req.onload = () => {
-    botao.disabled = false;
-    if (req.status === 200) { aviso.textContent = 'Vídeo recebido. Processando.'; e.target.reset(); atualizar(); }
-    else { let m = 'Falha no envio.'; try { m = JSON.parse(req.responseText).detail || m; } catch (x) {} aviso.textContent = m; }
-  };
-  req.onerror = () => { botao.disabled = false; aviso.textContent = 'Falha de conexão no envio.'; };
-  botao.disabled = true;
-  req.send(new FormData(e.target));
-});
-
-function mostrarChaves(c) {
-  let n = 0;
-  for (const nome in c) {
-    document.getElementById('st-' + nome).textContent = c[nome] ? '(configurada)' : '(sem chave)';
-    if (c[nome]) n++;
+/* ---------------- utilidades ---------------- */
+async function api(url, opcoes = {}) {
+  const r = await fetch(url, { ...opcoes, headers: { "X-Clipador": "1", ...(opcoes.headers || {}) } });
+  let dados = null;
+  try { dados = await r.json(); } catch (e) {}
+  if (r.status === 401 && !url.startsWith("/api/entrar")) { await iniciar(); throw new Error("Sua sessão expirou. Entre de novo."); }
+  if (!r.ok) {
+    const d = dados && dados.detail;
+    throw new Error(typeof d === "string" ? d : "Não deu certo. Confira os campos e tente de novo.");
   }
-  document.getElementById('resumo-chaves').textContent = n ? '· ' + n + ' configurada(s)' : '· nenhuma configurada';
+  return dados;
 }
-fetch('/api/chaves').then(r => r.json()).then(mostrarChaves).catch(() => {});
-document.getElementById('form-chaves').addEventListener('submit', async e => {
-  e.preventDefault();
-  const av = document.getElementById('aviso-chaves');
-  const r = await fetch('/api/chaves', { method: 'POST', body: new FormData(e.target) });
-  const d = await r.json();
-  if (r.ok) { mostrarChaves(d); e.target.reset(); av.textContent = 'Salvo.'; } else { av.textContent = d.detail || 'Falhou.'; }
+function aviso(texto, ruim = false) {
+  const t = $("#toast");
+  t.textContent = texto; t.classList.toggle("ruim", ruim); t.classList.add("mostrar");
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.remove("mostrar"), 2800);
+}
+function tempo(s) {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), seg = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${seg}` : `${m}:${seg}`;
+}
+function quando(ts) {
+  const d = new Date(ts * 1000), hoje = new Date();
+  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+  if (d.toDateString() === hoje.toDateString()) return `Hoje, ${hora}`;
+  if (d.toDateString() === ontem.toDateString()) return `Ontem, ${hora}`;
+  return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}, ${hora}`;
+}
+function tamanho(b) {
+  return b > 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB";
+}
+function travar(form, sim) { form.querySelectorAll("button, input").forEach(el => el.disabled = sim); }
+
+/* ---------------- legenda animada da entrada ---------------- */
+(function legendaDemo() {
+  const frases = [...document.querySelectorAll("#legenda-demo span")];
+  const reduzido = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let f = 0, p = 0;
+  function passo() {
+    frases.forEach((s, i) => s.classList.toggle("ativa", i === f));
+    const palavras = frases[f].querySelectorAll("b");
+    palavras.forEach((b, i) => b.classList.toggle("falando", i === p));
+    if (reduzido) { palavras.forEach(b => b.classList.add("falando")); return; }
+    p++;
+    if (p >= palavras.length) { p = 0; f = (f + 1) % frases.length; setTimeout(passo, 900); }
+    else setTimeout(passo, 380);
+  }
+  passo();
+})();
+
+/* ---------------- entrada ---------------- */
+async function iniciar() {
+  const e = await (await fetch("/api/estado")).json();
+  estado.email = e.email;
+  if (e.email) return abrirApp();
+  clearInterval(estado.timer);
+  $("#tela-app").hidden = true; $("#tela-entrada").hidden = false;
+  $("#form-login").hidden = !e.configurado; $("#form-inicio").hidden = e.configurado;
+  if (!e.configurado) {
+    const campo = $("#inicio-email");
+    if (e.email_padrao) { campo.value = e.email_padrao; campo.readOnly = true; $("#inicio-senha").focus(); }
+    else campo.focus();
+  } else {
+    let ultimo = ""; try { ultimo = localStorage.getItem("clipador_email") || ""; } catch (x) {}
+    $("#login-email").value = ultimo;
+    (ultimo ? $("#login-senha") : $("#login-email")).focus();
+  }
+  document.title = "Entrar · Clipador";
+}
+
+$("#login").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const form = ev.target, erro = $("#login-erro");
+  erro.textContent = "";
+  if (!form.email.value.trim() || !form.senha.value) { erro.textContent = "Preencha e-mail e senha."; return; }
+  const dados = new FormData(form);
+  travar(form, true);
+  try {
+    await api("/api/entrar", { method: "POST", body: dados });
+    try { localStorage.setItem("clipador_email", form.email.value.trim()); } catch (x) {}
+    form.senha.value = "";
+    await iniciar();
+  } catch (e) { erro.textContent = e.message; form.senha.select(); }
+  finally { travar(form, false); }
 });
 
-atualizar();
-setInterval(atualizar, 4000);
+$("#inicio").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const form = ev.target, erro = $("#inicio-erro");
+  erro.textContent = "";
+  if (form.senha.value.length < 8) { erro.textContent = "A senha precisa ter pelo menos 8 caracteres."; return; }
+  if (form.senha.value !== $("#inicio-repetir").value) { erro.textContent = "As duas senhas não são iguais."; return; }
+  const dados = new FormData(form);
+  travar(form, true);
+  try {
+    await api("/api/primeiro-acesso", { method: "POST", body: dados });
+    try { localStorage.setItem("clipador_email", form.email.value.trim()); } catch (x) {}
+    form.reset();
+    await iniciar();
+    aviso("Acesso criado");
+  } catch (e) { erro.textContent = e.message; }
+  finally { travar(form, false); }
+});
+
+$("#botao-sair").addEventListener("click", async () => {
+  await fetch("/api/sair", { method: "POST", headers: { "X-Clipador": "1" } });
+  await iniciar();
+});
+
+/* ---------------- app e navegacao ---------------- */
+async function abrirApp() {
+  $("#tela-entrada").hidden = true; $("#tela-app").hidden = false;
+  $("#conta-email").textContent = estado.email;
+  if (!location.hash) location.hash = "#/cortes";
+  mudarVista();
+  carregarChaves();
+  atualizarJobs();
+}
+function mudarVista() {
+  if ($("#tela-app").hidden) return;
+  const aba = location.hash === "#/configuracoes" ? "configuracoes" : "cortes";
+  $("#vista-cortes").hidden = aba !== "cortes";
+  $("#vista-configuracoes").hidden = aba !== "configuracoes";
+  document.querySelectorAll(".abas a").forEach(a => a.toggleAttribute("aria-current", a.dataset.aba === aba));
+  document.querySelectorAll(".abas a").forEach(a => { if (a.dataset.aba === aba) a.setAttribute("aria-current", "page"); });
+  document.title = (aba === "cortes" ? "Cortes" : "Configurações") + " · Clipador";
+  window.scrollTo(0, 0);
+}
+addEventListener("hashchange", mudarVista);
+
+/* ---------------- envio ---------------- */
+const campoVideo = $("#campo-video"), soltar = $("#soltar");
+function mostrarArquivo() {
+  const f = campoVideo.files[0];
+  $("#soltar-vazio").hidden = !!f; $("#soltar-arquivo").hidden = !f;
+  if (f) { $("#arquivo-nome").textContent = f.name; $("#arquivo-tamanho").textContent = tamanho(f.size) + ". Clique para trocar."; }
+  $("#envio-erro").textContent = "";
+}
+campoVideo.addEventListener("change", mostrarArquivo);
+["dragenter", "dragover"].forEach(t => soltar.addEventListener(t, e => { e.preventDefault(); soltar.classList.add("sobre"); }));
+["dragleave", "drop"].forEach(t => soltar.addEventListener(t, () => soltar.classList.remove("sobre")));
+soltar.addEventListener("drop", e => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length) { campoVideo.files = e.dataTransfer.files; mostrarArquivo(); }
+});
+
+document.querySelectorAll("[data-passo]").forEach(b => b.addEventListener("click", () => {
+  const o = $("#qtd");
+  o.value = o.textContent = Math.min(20, Math.max(1, Number(o.textContent) + Number(b.dataset.passo)));
+}));
+
+$("#form-envio").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const erro = $("#envio-erro"), f = campoVideo.files[0];
+  const min = Number($("#dur-min").value), max = Number($("#dur-max").value);
+  erro.textContent = "";
+  if (!f) { erro.textContent = "Escolha um vídeo primeiro."; return; }
+  if (!(min >= 5 && max <= 180 && min < max)) { erro.textContent = "A duração vai de 5 a 180 segundos, e o mínimo precisa ser menor que o máximo."; return; }
+  const dados = new FormData();
+  dados.append("video", f);
+  dados.append("quantidade", $("#qtd").textContent);
+  dados.append("minimo", min); dados.append("maximo", max);
+  dados.append("enquadramento", ev.target.enquadramento.value);
+
+  const botao = $("#botao-gerar"), barra = $("#envio-barra"), texto = $("#envio-texto");
+  const req = new XMLHttpRequest();
+  req.open("POST", "/api/jobs");
+  req.setRequestHeader("X-Clipador", "1");
+  req.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const pct = Math.round(e.loaded / e.total * 100);
+    barra.firstElementChild.style.width = pct + "%";
+    texto.textContent = pct < 100 ? `Enviando ${pct}%` : "Recebido. Preparando...";
+  };
+  req.onload = () => {
+    botao.disabled = false; campoVideo.disabled = false; barra.hidden = true; texto.textContent = "";
+    let d = {}; try { d = JSON.parse(req.responseText); } catch (x) {}
+    if (req.status === 200) {
+      campoVideo.value = ""; mostrarArquivo(); aviso("Vídeo enviado. Os cortes aparecem abaixo.");
+      atualizarJobs();
+    } else if (req.status === 401) { iniciar(); }
+    else { erro.textContent = typeof d.detail === "string" ? d.detail : "O envio falhou. Tente de novo."; }
+  };
+  req.onerror = () => {
+    botao.disabled = false; campoVideo.disabled = false; barra.hidden = true; texto.textContent = "";
+    erro.textContent = "A conexão caiu durante o envio. Confira a internet e tente de novo.";
+  };
+  botao.disabled = true; campoVideo.disabled = true; barra.hidden = false;
+  barra.firstElementChild.style.width = "0";
+  req.send(dados);
+});
+
+/* ---------------- lista de videos ---------------- */
+function etapasHTML(job) {
+  const nomes = ["Transcrevendo", "Escolhendo", "Renderizando"];
+  let atual = 0, detalhe = "";
+  if (job.status === "na fila") {
+    detalhe = job.na_frente ? `Na fila, ${job.na_frente} ${job.na_frente === 1 ? "vídeo" : "vídeos"} na frente` : "Começando...";
+    atual = -1;
+  } else {
+    const p = job.progresso || { etapa: 1, feitos: 0 };
+    atual = p.etapa - 1;
+    if (p.etapa === 3 && p.total) detalhe = `Corte ${Math.min(p.feitos + 1, p.total)} de ${p.total}`;
+    else if (p.etapa === 1) detalhe = "Pode levar alguns minutos em vídeos longos";
+  }
+  const partes = nomes.map((n, i) => `<b class="${i < atual ? "feita" : i === atual ? "atual" : ""}">${n}</b>`).join("");
+  return `<div class="etapas" aria-label="Andamento">${partes}<span class="detalhe">${esc(detalhe)}</span></div>`;
+}
+
+function cortesHTML(job) {
+  const cortes = job.cortes || [];
+  if (!cortes.length) return `<p class="nota-selecao">Nenhum corte foi gerado.</p>`;
+  const total = job.duracao_video || Math.max(...cortes.map(c => c.fim)) * 1.05;
+  const marcas = cortes.map((c, i) => {
+    const esq = c.inicio / total * 100, larg = Math.max((c.fim - c.inicio) / total * 100, 0.6);
+    return `<button type="button" data-ir="${job.id}-${i}" style="left:${esq}%;width:${larg}%" title="Corte ${i + 1}: ${tempo(c.inicio)} a ${tempo(c.fim)}" aria-label="Ir para o corte ${i + 1}">${i + 1}</button>`;
+  }).join("");
+  const nota = job.selecao === "regras"
+    ? `<p class="nota-selecao">Momentos escolhidos sem IA. <a class="link" href="#/configuracoes">Adicione uma chave</a> para os próximos vídeos saírem melhores.</p>`
+    : "";
+  const cards = cortes.map((c, i) => {
+    const src = `/arquivos/${job.id}/${encodeURIComponent(c.arquivo)}`;
+    return `<article class="corte" id="corte-${job.id}-${i}">
+      <div class="tela"><span class="numero">${i + 1}</span>
+        <video controls playsinline preload="metadata" src="${src}#t=0.1"></video></div>
+      <h4>${esc(c.titulo)}</h4>
+      <p class="meta">Nota ${Math.round(c.nota)}, ${Math.round(c.duracao)} s, trecho ${tempo(c.inicio)} a ${tempo(c.fim)}</p>
+      ${c.legenda_post ? `<p class="texto-post">${esc(c.legenda_post)}</p>` : ""}
+      <div class="acoes">
+        <a class="botao pequeno" href="${src}?baixar=1" download>Baixar</a>
+        ${c.legenda_post ? `<button class="botao secundario pequeno" type="button" data-copiar="${job.id}-${i}">Copiar legenda</button>` : ""}
+      </div>
+    </article>`;
+  }).join("");
+  return `<div class="linha-tempo">
+      <div class="rotulo-tempo"><span>Onde cada corte está no vídeo original</span><span>${tempo(total)}</span></div>
+      <div class="trilho">${marcas}</div>${nota}
+    </div>
+    <div class="cortes">${cards}</div>`;
+}
+
+function jobHTML(job) {
+  const p = job.parametros;
+  const meta = `${quando(job.criado)}. ${p.quantidade} ${p.quantidade === 1 ? "corte" : "cortes"} de ${p.min} a ${p.max} s, enquadramento ${NOMES_ENQ[p.enquadramento] || p.enquadramento}.`;
+  let acoes = "", corpo = "";
+  if (job.status === "pronto") {
+    const n = (job.cortes || []).length;
+    acoes = `${n ? `<a class="botao pequeno" href="/api/jobs/${job.id}/zip">Baixar todos</a>` : ""}
+             <button class="botao perigo pequeno" type="button" data-apagar="${job.id}">Apagar</button>`;
+    corpo = cortesHTML(job);
+  } else if (job.status === "erro") {
+    acoes = `<button class="botao pequeno" type="button" data-refazer="${job.id}">Refazer</button>
+             <button class="botao perigo pequeno" type="button" data-apagar="${job.id}">Apagar</button>`;
+    corpo = `<div class="falha"><p>${esc(job.erro || "O processamento falhou.")}</p>
+      ${job.detalhe ? `<details><summary>Ver detalhes técnicos</summary><pre>${esc(job.detalhe)}</pre></details>` : ""}</div>`;
+  } else {
+    corpo = etapasHTML(job);
+  }
+  return `<div class="video-topo">
+      <div><h3 class="video-nome">${esc(job.nome)}</h3><p class="video-meta">${esc(meta)}</p></div>
+      <div class="video-acoes">${acoes}</div>
+    </div>${corpo}`;
+}
+
+function assinatura(job) {
+  return JSON.stringify([job.status, job.progresso, job.na_frente, (job.cortes || []).length, job.erro, job.selecao]);
+}
+
+function desenharLista(jobs) {
+  const lista = $("#lista");
+  if (!jobs.length) {
+    lista.innerHTML = `<div class="vazio">Nenhum vídeo ainda. Envie o primeiro acima e os cortes aparecem aqui.</div>`;
+    estado.assinaturas = {};
+    return;
+  }
+  lista.querySelector(".vazio")?.remove();
+  const ids = new Set(jobs.map(j => j.id));
+  lista.querySelectorAll(".video").forEach(el => { if (!ids.has(el.dataset.id)) el.remove(); });
+  jobs.forEach((job, i) => {
+    let el = lista.querySelector(`.video[data-id="${job.id}"]`);
+    const sig = assinatura(job);
+    if (!el) {
+      el = document.createElement("article");
+      el.className = "video"; el.dataset.id = job.id;
+    }
+    if (estado.assinaturas[job.id] !== sig) {   // so redesenha o que mudou: nao interrompe video tocando
+      el.innerHTML = jobHTML(job);
+      estado.assinaturas[job.id] = sig;
+    }
+    if (lista.children[i] !== el) lista.insertBefore(el, lista.children[i] || null);
+  });
+}
+
+async function atualizarJobs() {
+  clearTimeout(estado.timer);
+  if ($("#tela-app").hidden) return;
+  try {
+    estado.jobs = await api("/api/jobs");
+    desenharLista(estado.jobs);
+  } catch (e) { /* tenta de novo no proximo ciclo */ }
+  const ativo = estado.jobs.some(j => j.status === "na fila" || j.status === "processando");
+  estado.timer = setTimeout(atualizarJobs, ativo ? 3000 : 20000);
+}
+
+$("#lista").addEventListener("click", async ev => {
+  const alvo = ev.target.closest("[data-apagar],[data-refazer],[data-copiar],[data-ir]");
+  if (!alvo) return;
+  if (alvo.dataset.ir) {
+    const card = document.getElementById("corte-" + alvo.dataset.ir);
+    card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    card.classList.add("realce"); setTimeout(() => card.classList.remove("realce"), 1800);
+    return;
+  }
+  if (alvo.dataset.copiar) {
+    const [id, i] = alvo.dataset.copiar.split("-");
+    const job = estado.jobs.find(j => j.id === id);
+    try { await navigator.clipboard.writeText(job.cortes[i].legenda_post); aviso("Legenda copiada"); }
+    catch (e) { aviso("Não consegui copiar. Selecione o texto e copie manualmente.", true); }
+    return;
+  }
+  if (alvo.dataset.apagar) {
+    const job = estado.jobs.find(j => j.id === alvo.dataset.apagar);
+    if (!confirm(`Apagar "${job.nome}" e todos os cortes dele? Isso não pode ser desfeito.`)) return;
+    alvo.disabled = true;
+    try { await api(`/api/jobs/${job.id}`, { method: "DELETE" }); aviso("Vídeo apagado"); }
+    catch (e) { aviso(e.message, true); alvo.disabled = false; }
+    atualizarJobs();
+    return;
+  }
+  if (alvo.dataset.refazer) {
+    alvo.disabled = true;
+    try { await api(`/api/jobs/${alvo.dataset.refazer}/refazer`, { method: "POST" }); aviso("Vídeo de volta na fila"); }
+    catch (e) { aviso(e.message, true); }
+    atualizarJobs();
+  }
+});
+$("#lista").addEventListener("mouseover", ev => {
+  const m = ev.target.closest("[data-ir]");
+  document.querySelectorAll(".trilho button.realce").forEach(b => b.classList.remove("realce"));
+  if (m) m.classList.add("realce");
+});
+
+/* ---------------- configuracoes ---------------- */
+function mostrarChaves(c) {
+  estado.chaves = c;
+  document.querySelectorAll("[data-chave]").forEach(el => {
+    const sim = !!c[el.dataset.chave];
+    el.className = "estado-chave " + (sim ? "sim" : "nao");
+    el.innerHTML = sim
+      ? `Configurada <button class="botao perigo pequeno" type="button" data-remover="${el.dataset.chave}">Remover</button>`
+      : "Sem chave";
+  });
+  const temIA = c.ANTHROPIC_API_KEY || c.OPENAI_API_KEY || c.GROQ_API_KEY;
+  $("#aviso-ia").hidden = !!temIA;
+}
+async function carregarChaves() {
+  try { mostrarChaves(await api("/api/chaves")); } catch (e) {}
+}
+$("#form-chaves").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const form = ev.target, erro = $("#chaves-erro");
+  erro.textContent = "";
+  const dados = new FormData(form);
+  if (![...dados.values()].some(v => String(v).trim())) { erro.textContent = "Cole pelo menos uma chave."; return; }
+  travar(form, true);
+  try { mostrarChaves(await api("/api/chaves", { method: "POST", body: dados })); form.reset(); aviso("Chaves salvas"); }
+  catch (e) { erro.textContent = e.message; }
+  finally { travar(form, false); }
+});
+$("#form-chaves").addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-remover]");
+  if (!b) return;
+  b.disabled = true;
+  try { mostrarChaves(await api(`/api/chaves/${b.dataset.remover}`, { method: "DELETE" })); aviso("Chave removida"); }
+  catch (e) { aviso(e.message, true); }
+});
+$("#form-senha").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const form = ev.target, erro = $("#senha-erro");
+  erro.textContent = "";
+  if (form.nova.value.length < 8) { erro.textContent = "A nova senha precisa ter pelo menos 8 caracteres."; return; }
+  if (form.nova.value !== $("#senha-repetir").value) { erro.textContent = "As duas senhas novas não são iguais."; return; }
+  const dados = new FormData(form);
+  travar(form, true);
+  try { await api("/api/senha", { method: "POST", body: dados }); form.reset(); aviso("Senha trocada"); }
+  catch (e) { erro.textContent = e.message; }
+  finally { travar(form, false); }
+});
+
+iniciar();
 </script>
 </body>
 </html>

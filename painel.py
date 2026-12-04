@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Painel web do Clipador: envia o video, acompanha a fila e baixa os cortes.
+"""Painel web do Clipador: login, envio do video, fila e galeria de cortes.
 
 Rodar:  uvicorn painel:app --host 0.0.0.0 --port 8080
-No primeiro acesso o painel pede para criar a senha (usuario: pixelpro).
-As chaves de IA sao coladas no proprio painel e ficam em dados/config.json.
+
+No primeiro acesso o painel pede e-mail e senha do administrador.
+CLIPADOR_EMAIL_PADRAO (opcional) pre-preenche e trava o e-mail do primeiro acesso.
+As chaves de IA sao coladas no proprio painel e ficam em <dados>/config.json.
 """
+import base64
 import hashlib
+import hmac
 import json
 import os
 import queue
@@ -18,10 +22,11 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
+from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -30,20 +35,24 @@ import clipador  # noqa: E402
 clipador.carregar_env()
 
 DADOS = os.environ.get("CLIPADOR_DADOS", os.path.join(AQUI, "dados"))
-USUARIO = os.environ.get("PAINEL_USUARIO", "pixelpro")
-SENHA = os.environ.get("PAINEL_SENHA", "")
+EMAIL_PADRAO = os.environ.get("CLIPADOR_EMAIL_PADRAO", "").strip().lower()
 ARGS_EXTRA = shlex.split(os.environ.get("CLIPADOR_ARGS_EXTRA", ""))
+COOKIE = "clipador_sessao"
+COOKIE_SEGURO = os.environ.get("COOKIE_SEGURO", "") == "1"  # ligue quando estiver em HTTPS
+DURACAO_SESSAO = 30 * 24 * 3600
 EXTENSOES = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
-
 CHAVES = ("GROQ_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY")
+EMAIL_RE = re.compile(r"[^@\s|]+@[^@\s|]+\.[^@\s|]+")
+JOB_RE = re.compile(r"[0-9a-f]{12}")
 
 os.makedirs(DADOS, exist_ok=True)
 CONFIG = os.path.join(DADOS, "config.json")
-app = FastAPI(title="Clipador")
-seguranca = HTTPBasic(auto_error=False)
+trava = threading.RLock()
 fila = queue.Queue()
-trava_config = threading.Lock()
+tentativas = {}  # ip -> [horarios de falha de login]
 
+
+# ---------------- configuracao ----------------
 
 def ler_config():
     if not os.path.exists(CONFIG):
@@ -59,73 +68,92 @@ def gravar_config(cfg):
     os.replace(CONFIG + ".tmp", CONFIG)
 
 
+def segredo():
+    with trava:
+        cfg = ler_config()
+        if not cfg.get("segredo"):
+            cfg["segredo"] = secrets.token_hex(32)
+            gravar_config(cfg)
+        return bytes.fromhex(cfg["segredo"])
+
+
 def hash_senha(senha, sal):
     return hashlib.pbkdf2_hmac("sha256", senha.encode(), bytes.fromhex(sal), 200_000).hex()
 
 
-def configurado():
-    return bool(SENHA or ler_config().get("senha_hash"))
-
-
-def senha_confere(senha):
-    if SENHA:
-        return secrets.compare_digest(senha.encode(), SENHA.encode())
-    cfg = ler_config()
-    if not cfg.get("senha_hash"):
-        return False
-    return secrets.compare_digest(hash_senha(senha, cfg["sal"]), cfg["senha_hash"])
-
-
-def autenticar(cred: HTTPBasicCredentials = Depends(seguranca)):
-    ok = cred is not None and configurado() and \
-        secrets.compare_digest(cred.username.encode(), USUARIO.encode()) and senha_confere(cred.password)
-    if not ok:
-        raise HTTPException(401, "Acesso negado", headers={"WWW-Authenticate": "Basic"})
+def admin():
+    return ler_config().get("admin")
 
 
 def ambiente_do_motor():
     env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
     for nome, valor in ler_config().get("chaves", {}).items():
         if nome in CHAVES and valor:
             env[nome] = valor
     return env
 
 
-PAGINA_INICIAL = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Clipador - primeiro acesso</title>
-<style>body{margin:0;background:#0e0f13;color:#eceef4;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
-form{background:#181a21;border:1px solid #2a2d38;border-radius:14px;padding:26px;width:min(92vw,400px)}
-h1{font-size:22px;margin:0 0 6px}p{color:#9499a8;margin:0 0 16px;font-size:14px}
-input{width:100%;padding:11px;border-radius:9px;border:1px solid #2a2d38;background:#0f1116;color:#eceef4;font:inherit;margin-bottom:10px;box-sizing:border-box}
-button{width:100%;padding:12px;border:0;border-radius:9px;background:#ffd60a;color:#111;font:inherit;font-weight:700;cursor:pointer}
-#m{color:#ff6b6b;min-height:20px;font-size:14px;margin-top:8px}</style></head><body>
-<form id="f"><h1>Primeiro acesso</h1><p>Crie a senha do painel. O usuario sera <b>pixelpro</b>.</p>
-<input name="senha" type="password" placeholder="Senha (minimo 8 caracteres)" minlength="8" required autocomplete="new-password">
-<input name="repetir" type="password" placeholder="Repita a senha" minlength="8" required autocomplete="new-password">
-<button>Criar senha</button><div id="m"></div></form>
-<script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const d=new FormData(e.target),m=document.getElementById('m');
-if(d.get('senha')!==d.get('repetir')){m.textContent='As senhas nao sao iguais.';return}
-const r=await fetch('/api/configurar',{method:'POST',body:d});if(r.ok)location.reload();else m.textContent=(await r.json()).detail||'Falhou.'});</script>
-</body></html>"""
+# ---------------- sessao ----------------
 
+def criar_token(email, versao):
+    corpo = f"{email}|{int(time.time()) + DURACAO_SESSAO}|{versao}"
+    assinatura = hmac.new(segredo(), corpo.encode(), hashlib.sha256).hexdigest()
+    return base64.urlsafe_b64encode(corpo.encode()).decode().rstrip("=") + "." + assinatura
+
+
+def email_do_token(token):
+    try:
+        parte, assinatura = token.rsplit(".", 1)
+        corpo = base64.urlsafe_b64decode(parte + "=" * (-len(parte) % 4)).decode()
+        email, expira, versao = corpo.split("|")
+    except Exception:
+        return None
+    certo = hmac.new(segredo(), corpo.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(certo, assinatura):
+        return None
+    adm = admin()
+    if not adm or email != adm["email"] or int(expira) < time.time() or int(versao) != adm.get("versao", 1):
+        return None
+    return email
+
+
+def resposta_com_sessao(dados, adm):
+    resp = JSONResponse(dados)
+    resp.set_cookie(COOKIE, criar_token(adm["email"], adm.get("versao", 1)), max_age=DURACAO_SESSAO,
+                    httponly=True, samesite="strict", secure=COOKIE_SEGURO, path="/")
+    return resp
+
+
+def exigir_cabecalho(request: Request):
+    # o painel sempre manda este cabecalho; formularios de outros sites nao conseguem
+    if request.headers.get("x-clipador") != "1":
+        raise HTTPException(403, "Requisicao recusada.")
+
+
+def usuario(request: Request):
+    email = email_do_token(request.cookies.get(COOKIE, ""))
+    if not email:
+        raise HTTPException(401, "Sua sessao expirou. Entre de novo.")
+    if request.method != "GET":
+        exigir_cabecalho(request)
+    return email
+
+
+def checar_tentativas(ip):
+    agora = time.time()
+    recentes = [t for t in tentativas.get(ip, []) if agora - t < 300]
+    tentativas[ip] = recentes
+    if len(recentes) >= 5:
+        raise HTTPException(429, "Muitas tentativas erradas. Espere 5 minutos e tente de novo.")
+
+
+# ---------------- trabalhos ----------------
 
 def pasta_job(job_id):
-    if not re.fullmatch(r"[0-9a-f]{12}", job_id):
-        raise HTTPException(404)
+    if not JOB_RE.fullmatch(job_id):
+        raise HTTPException(404, "Video nao encontrado.")
     return os.path.join(DADOS, job_id)
-
-
-def ler_job(job_id):
-    caminho = os.path.join(pasta_job(job_id), "job.json")
-    if not os.path.exists(caminho):
-        raise HTTPException(404)
-    with open(caminho, encoding="utf-8") as f:
-        job = json.load(f)
-    resultado = os.path.join(pasta_job(job_id), "cortes", "cortes.json")
-    if job["status"] == "pronto" and os.path.exists(resultado):
-        with open(resultado, encoding="utf-8") as f:
-            job["cortes"] = json.load(f)["cortes"]
-    return job
 
 
 def salvar_job(job):
@@ -135,113 +163,260 @@ def salvar_job(job):
     os.replace(caminho + ".tmp", caminho)
 
 
+def ler_job_bruto(job_id):
+    caminho = os.path.join(pasta_job(job_id), "job.json")
+    if not os.path.exists(caminho):
+        raise HTTPException(404, "Video nao encontrado.")
+    with open(caminho, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def progresso(job_id):
+    """Le o log do motor e diz em que etapa o trabalho esta."""
+    caminho = os.path.join(pasta_job(job_id), "log.txt")
+    etapa, feitos, total = 0, 0, None
+    if os.path.exists(caminho):
+        with open(caminho, encoding="utf-8", errors="replace") as f:
+            for linha in f:
+                m = re.match(r"([123])/3 ", linha)
+                if m:
+                    etapa = int(m.group(1))
+                m = re.match(r"\s+(\d+) cortes \(selecao", linha)
+                if m:
+                    total = int(m.group(1))
+                if re.match(r"\s+corte_\d{2}\.mp4", linha):
+                    feitos += 1
+    return {"etapa": etapa or 1, "feitos": feitos, "total": total}
+
+
+def ler_job(job_id):
+    job = ler_job_bruto(job_id)
+    pasta = pasta_job(job_id)
+    if job["status"] == "processando":
+        job["progresso"] = progresso(job_id)
+    resultado = os.path.join(pasta, "cortes", "cortes.json")
+    if job["status"] == "pronto" and os.path.exists(resultado):
+        with open(resultado, encoding="utf-8") as f:
+            dados = json.load(f)
+        job["cortes"] = dados["cortes"]
+        job["selecao"] = dados.get("selecao")
+    return job
+
+
+def ids_de_jobs():
+    return [n for n in os.listdir(DADOS) if JOB_RE.fullmatch(n) and os.path.exists(os.path.join(DADOS, n, "job.json"))]
+
+
+def mensagem_de_erro(log):
+    linhas = [l.strip() for l in log.splitlines() if l.strip()]
+    if not linhas:
+        return "O processamento parou sem mensagem."
+    ultima = linhas[-1]
+    if "Nenhum trecho" in log:
+        return "Nenhum trecho do video cabe na duracao pedida. Diminua o minimo ou aumente o maximo."
+    if "transcricao voltou vazia" in log.lower():
+        return "Nao encontrei fala no audio do video."
+    if "Transcricao falhou (401" in log or "IA falhou (401" in log:
+        return "Uma chave de IA foi recusada. Confira as chaves em Configuracoes."
+    return ultima[-300:]
+
+
 def trabalhador():
     while True:
         job_id = fila.get()
         try:
-            job = ler_job(job_id)
-            job.pop("cortes", None)
+            job = ler_job_bruto(job_id)
+            if job["status"] != "na fila":
+                continue
             job["status"] = "processando"
+            job["comecou"] = time.time()
             salvar_job(job)
             pasta = pasta_job(job_id)
             p = job["parametros"]
-            cmd = [sys.executable, os.path.join(AQUI, "clipador.py"), os.path.join(pasta, job["arquivo"]),
+            cmd = [sys.executable, "-u", os.path.join(AQUI, "clipador.py"), os.path.join(pasta, job["arquivo"]),
                    "-n", str(p["quantidade"]), "--min", str(p["min"]), "--max", str(p["max"]),
                    "--enquadramento", p["enquadramento"], "--saida", os.path.join(pasta, "cortes"), *ARGS_EXTRA]
             with open(os.path.join(pasta, "log.txt"), "w", encoding="utf-8") as log:
                 r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, text=True, env=ambiente_do_motor())
+            with open(os.path.join(pasta, "log.txt"), encoding="utf-8", errors="replace") as log:
+                texto = log.read()
             job["status"] = "pronto" if r.returncode == 0 else "erro"
             if r.returncode != 0:
-                with open(os.path.join(pasta, "log.txt"), encoding="utf-8") as log:
-                    job["erro"] = log.read()[-600:]
+                job["erro"] = mensagem_de_erro(texto)
+                job["detalhe"] = texto[-1500:]
+            else:
+                transcricao = os.path.join(pasta, "cortes", "transcricao.json")
+                if os.path.exists(transcricao):
+                    with open(transcricao, encoding="utf-8") as f:
+                        job["duracao_video"] = json.load(f).get("duracao")
             job["terminou"] = time.time()
             salvar_job(job)
         except Exception as e:  # o trabalhador nao pode morrer
-            print("erro no trabalhador:", e)
+            print("erro no trabalhador:", e, flush=True)
 
 
-@app.on_event("startup")
-def iniciar():
-    # trabalhos interrompidos por reinicio voltam para a fila
-    for job_id in sorted(os.listdir(DADOS)):
-        if not re.fullmatch(r"[0-9a-f]{12}", job_id):
-            continue
-        try:
-            job = ler_job(job_id)
-        except HTTPException:
-            continue
+@asynccontextmanager
+async def ciclo(_app):
+    # trabalhos interrompidos por reinicio voltam para a fila, na ordem de envio
+    pendentes = []
+    for job_id in ids_de_jobs():
+        job = ler_job_bruto(job_id)
         if job["status"] in ("na fila", "processando"):
-            fila.put(job_id)
+            job["status"] = "na fila"
+            salvar_job(job)
+            pendentes.append(job)
+    for job in sorted(pendentes, key=lambda j: j["criado"]):
+        fila.put(job["id"])
     threading.Thread(target=trabalhador, daemon=True).start()
+    yield
 
+
+app = FastAPI(title="Clipador", lifespan=ciclo, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+# ---------------- paginas ----------------
 
 @app.get("/", response_class=HTMLResponse)
-def pagina(cred: HTTPBasicCredentials = Depends(seguranca)):
-    if not configurado():
-        return PAGINA_INICIAL
-    autenticar(cred)
+def pagina():
     with open(os.path.join(AQUI, "painel.html"), encoding="utf-8") as f:
-        return f.read()
+        return HTMLResponse(f.read(), headers={"Cache-Control": "no-store"})
 
 
-@app.post("/api/configurar")
-def configurar(senha: str = Form(...)):
-    with trava_config:
-        if configurado():
-            raise HTTPException(403, "O painel ja tem senha.")
+@app.get("/estatico/{nome}")
+def estatico(nome: str):
+    if not re.fullmatch(r"[a-z0-9\-]+\.(woff2|svg|png)", nome):
+        raise HTTPException(404)
+    caminho = os.path.join(AQUI, "estatico", nome)
+    if not os.path.exists(caminho):
+        raise HTTPException(404)
+    return FileResponse(caminho, headers={"Cache-Control": "public, max-age=604800"})
+
+
+# ---------------- acesso ----------------
+
+@app.get("/api/estado")
+def estado(request: Request):
+    adm = admin()
+    email = email_do_token(request.cookies.get(COOKIE, ""))
+    return {"configurado": bool(adm), "email": email,
+            "email_padrao": EMAIL_PADRAO if not adm else None}
+
+
+@app.post("/api/primeiro-acesso", dependencies=[Depends(exigir_cabecalho)])
+def primeiro_acesso(email: str = Form(...), senha: str = Form(...)):
+    email = email.strip().lower()
+    with trava:
+        if admin():
+            raise HTTPException(403, "O acesso ja foi criado. Entre com seu e-mail e senha.")
+        if not EMAIL_RE.fullmatch(email):
+            raise HTTPException(400, "Digite um e-mail valido.")
+        if EMAIL_PADRAO and email != EMAIL_PADRAO:
+            raise HTTPException(403, "Este painel so aceita o e-mail definido na instalacao.")
         if len(senha) < 8:
-            raise HTTPException(400, "A senha precisa de pelo menos 8 caracteres.")
+            raise HTTPException(400, "A senha precisa ter pelo menos 8 caracteres.")
         cfg = ler_config()
-        cfg["sal"] = secrets.token_hex(16)
-        cfg["senha_hash"] = hash_senha(senha, cfg["sal"])
+        sal = secrets.token_hex(16)
+        cfg["admin"] = {"email": email, "sal": sal, "hash": hash_senha(senha, sal), "versao": 1}
         gravar_config(cfg)
-    return {"ok": True}
+        adm = cfg["admin"]
+    return resposta_com_sessao({"email": email}, adm)
 
 
-@app.get("/api/chaves", dependencies=[Depends(autenticar)])
-def ver_chaves():
+@app.post("/api/entrar", dependencies=[Depends(exigir_cabecalho)])
+def entrar(request: Request, email: str = Form(...), senha: str = Form(...)):
+    ip = request.client.host if request.client else "?"
+    checar_tentativas(ip)
+    adm = admin()
+    if not adm:
+        raise HTTPException(409, "O painel ainda nao tem acesso criado.")
+    ok = hmac.compare_digest(email.strip().lower(), adm["email"]) and \
+        hmac.compare_digest(hash_senha(senha, adm["sal"]), adm["hash"])
+    if not ok:
+        tentativas.setdefault(ip, []).append(time.time())
+        time.sleep(0.6)
+        raise HTTPException(401, "E-mail ou senha incorretos.")
+    tentativas.pop(ip, None)
+    return resposta_com_sessao({"email": adm["email"]}, adm)
+
+
+@app.post("/api/sair")
+def sair():
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE, path="/")
+    return resp
+
+
+@app.post("/api/senha")
+def trocar_senha(atual: str = Form(...), nova: str = Form(...), _email: str = Depends(usuario)):
+    with trava:
+        cfg = ler_config()
+        adm = cfg["admin"]
+        if not hmac.compare_digest(hash_senha(atual, adm["sal"]), adm["hash"]):
+            raise HTTPException(400, "A senha atual nao confere.")
+        if len(nova) < 8:
+            raise HTTPException(400, "A nova senha precisa ter pelo menos 8 caracteres.")
+        adm["sal"] = secrets.token_hex(16)
+        adm["hash"] = hash_senha(nova, adm["sal"])
+        adm["versao"] = adm.get("versao", 1) + 1  # derruba as outras sessoes
+        gravar_config(cfg)
+    return resposta_com_sessao({"ok": True}, adm)
+
+
+# ---------------- chaves de IA ----------------
+
+def situacao_chaves():
     salvas = ler_config().get("chaves", {})
     return {nome: bool(salvas.get(nome) or os.environ.get(nome)) for nome in CHAVES}
 
 
-@app.post("/api/chaves", dependencies=[Depends(autenticar)])
+@app.get("/api/chaves", dependencies=[Depends(usuario)])
+def ver_chaves():
+    return situacao_chaves()
+
+
+@app.post("/api/chaves", dependencies=[Depends(usuario)])
 def salvar_chaves(GROQ_API_KEY: str = Form(""), OPENAI_API_KEY: str = Form(""), ANTHROPIC_API_KEY: str = Form("")):
     novas = {"GROQ_API_KEY": GROQ_API_KEY.strip(), "OPENAI_API_KEY": OPENAI_API_KEY.strip(),
              "ANTHROPIC_API_KEY": ANTHROPIC_API_KEY.strip()}
-    with trava_config:
+    nomes = {"GROQ_API_KEY": "Groq", "OPENAI_API_KEY": "OpenAI", "ANTHROPIC_API_KEY": "Anthropic"}
+    with trava:
         cfg = ler_config()
         chaves = cfg.setdefault("chaves", {})
         for nome, valor in novas.items():
             if not valor:
-                continue  # campo vazio: mantem a chave atual
+                continue  # campo vazio mantem a chave atual
             if not re.fullmatch(r"[\x21-\x7e]{10,300}", valor):
-                raise HTTPException(400, f"{nome} parece invalida.")
+                raise HTTPException(400, f"A chave da {nomes[nome]} parece incompleta. Copie de novo.")
             chaves[nome] = valor
         gravar_config(cfg)
-    return ver_chaves()
+    return situacao_chaves()
 
 
-@app.delete("/api/chaves/{nome}", dependencies=[Depends(autenticar)])
+@app.delete("/api/chaves/{nome}", dependencies=[Depends(usuario)])
 def remover_chave(nome: str):
     if nome not in CHAVES:
         raise HTTPException(404)
-    with trava_config:
+    with trava:
         cfg = ler_config()
         cfg.get("chaves", {}).pop(nome, None)
         gravar_config(cfg)
-    return ver_chaves()
+    return situacao_chaves()
 
 
-@app.post("/api/jobs", dependencies=[Depends(autenticar)])
+# ---------------- videos e cortes ----------------
+
+@app.post("/api/jobs", dependencies=[Depends(usuario)])
 def criar(video: UploadFile = File(...), quantidade: int = Form(5), minimo: float = Form(20),
           maximo: float = Form(60), enquadramento: str = Form("auto")):
     ext = os.path.splitext(video.filename or "")[1].lower()
     if ext not in EXTENSOES:
-        raise HTTPException(400, "Envie um video (mp4, mov, mkv, webm, m4v ou avi).")
+        raise HTTPException(400, "Esse arquivo nao e um video aceito. Use MP4, MOV, MKV, WEBM, M4V ou AVI.")
     if enquadramento not in ("auto", "crop", "split", "fit"):
         raise HTTPException(400, "Enquadramento invalido.")
-    if not (1 <= quantidade <= 20 and 5 <= minimo < maximo <= 180):
-        raise HTTPException(400, "Confira quantidade (1 a 20) e duracao (5 a 180 s).")
+    if not 1 <= quantidade <= 20:
+        raise HTTPException(400, "Escolha de 1 a 20 cortes.")
+    if not 5 <= minimo < maximo <= 180:
+        raise HTTPException(400, "A duracao vai de 5 a 180 segundos, e o minimo precisa ser menor que o maximo.")
     job_id = uuid.uuid4().hex[:12]
     pasta = pasta_job(job_id)
     os.makedirs(pasta)
@@ -255,29 +430,53 @@ def criar(video: UploadFile = File(...), quantidade: int = Form(5), minimo: floa
     return job
 
 
-@app.get("/api/jobs", dependencies=[Depends(autenticar)])
+@app.get("/api/jobs", dependencies=[Depends(usuario)])
 def listar():
     jobs = []
-    for job_id in os.listdir(DADOS):
-        if not re.fullmatch(r"[0-9a-f]{12}", job_id):
-            continue
+    for job_id in ids_de_jobs():
         try:
             jobs.append(ler_job(job_id))
-        except HTTPException:
+        except (HTTPException, ValueError, OSError):
             continue
+    jobs.sort(key=lambda j: j["criado"])
+    na_frente = 0
+    for j in jobs:  # posicao na fila
+        if j["status"] == "processando":
+            na_frente += 1
+        elif j["status"] == "na fila":
+            j["na_frente"] = na_frente
+            na_frente += 1
     return sorted(jobs, key=lambda j: -j["criado"])
 
 
-@app.delete("/api/jobs/{job_id}", dependencies=[Depends(autenticar)])
+@app.post("/api/jobs/{job_id}/refazer", dependencies=[Depends(usuario)])
+def refazer(job_id: str):
+    job = ler_job_bruto(job_id)
+    if job["status"] != "erro":
+        raise HTTPException(409, "So da para refazer um video que deu erro.")
+    pasta = os.path.join(pasta_job(job_id), "cortes")
+    if os.path.isdir(pasta):  # mantem a transcricao para nao pagar de novo
+        for nome in os.listdir(pasta):
+            if nome != "transcricao.json":
+                os.remove(os.path.join(pasta, nome))
+    for campo in ("erro", "detalhe", "terminou", "comecou"):
+        job.pop(campo, None)
+    job["status"] = "na fila"
+    salvar_job(job)
+    fila.put(job_id)
+    return job
+
+
+@app.delete("/api/jobs/{job_id}", dependencies=[Depends(usuario)])
 def apagar(job_id: str):
-    job = ler_job(job_id)
+    job = ler_job_bruto(job_id)
     if job["status"] in ("na fila", "processando"):
-        raise HTTPException(409, "Espere o processamento terminar.")
+        raise HTTPException(409, "Espere o processamento terminar para apagar.")
     shutil.rmtree(pasta_job(job_id))
     return {"ok": True}
 
 
-@app.get("/arquivos/{job_id}/{nome}", dependencies=[Depends(autenticar)])
+@app.get("/arquivos/{job_id}/{nome}", dependencies=[Depends(usuario)])
 def arquivo(job_id: str, nome: str, baixar: int = 0):
     if not re.fullmatch(r"corte_\d{2}\.mp4", nome):
         raise HTTPException(404)
@@ -285,3 +484,20 @@ def arquivo(job_id: str, nome: str, baixar: int = 0):
     if not os.path.exists(caminho):
         raise HTTPException(404)
     return FileResponse(caminho, media_type="video/mp4", filename=nome if baixar else None)
+
+
+@app.get("/api/jobs/{job_id}/zip", dependencies=[Depends(usuario)])
+def baixar_todos(job_id: str):
+    job = ler_job_bruto(job_id)
+    if job["status"] != "pronto":
+        raise HTTPException(409, "Os cortes ainda nao estao prontos.")
+    pasta = os.path.join(pasta_job(job_id), "cortes")
+    destino = os.path.join(pasta_job(job_id), "cortes.zip")
+    if not os.path.exists(destino):
+        with zipfile.ZipFile(destino + ".tmp", "w", zipfile.ZIP_STORED) as z:
+            for nome in sorted(os.listdir(pasta)):
+                if re.fullmatch(r"corte_\d{2}\.mp4", nome) or nome == "cortes.json":
+                    z.write(os.path.join(pasta, nome), nome)
+        os.replace(destino + ".tmp", destino)
+    base = re.sub(r"[^\w\-]+", "_", os.path.splitext(job["nome"])[0]).strip("_") or "video"
+    return FileResponse(destino, media_type="application/zip", filename=f"cortes_{base}.zip")
