@@ -985,8 +985,9 @@ $("#form-proxy").addEventListener("submit", async ev => {
   const form = ev.target, erro = $("#downloads-erro");
   erro.textContent = "";
   if (!form.proxy.value.trim()) { erro.textContent = "Cole o endereço do proxy."; return; }
+  const dados = new FormData(form);  // antes de travar: campo desativado nao entra no envio
   travar(form, true);
-  try { mostrarDownloads(await api("/api/downloads/proxy", { method: "POST", body: new FormData(form) })); form.reset(); aviso("Proxy salvo"); }
+  try { mostrarDownloads(await api("/api/downloads/proxy", { method: "POST", body: dados })); form.reset(); aviso("Proxy salvo"); }
   catch (e) { erro.textContent = e.message; }
   finally { travar(form, false); }
 });
@@ -995,8 +996,9 @@ $("#form-cookies").addEventListener("submit", async ev => {
   const form = ev.target, erro = $("#downloads-erro");
   erro.textContent = "";
   if (!form.arquivo.files.length) { erro.textContent = "Escolha o arquivo cookies.txt."; return; }
+  const dados = new FormData(form);  // antes de travar: campo desativado nao entra no envio
   travar(form, true);
-  try { mostrarDownloads(await api("/api/downloads/cookies", { method: "POST", body: new FormData(form) })); form.reset(); aviso("Cookies enviados"); }
+  try { mostrarDownloads(await api("/api/downloads/cookies", { method: "POST", body: dados })); form.reset(); aviso("Cookies enviados"); }
   catch (e) { erro.textContent = e.message; }
   finally { travar(form, false); }
 });
