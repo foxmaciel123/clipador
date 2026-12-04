@@ -77,7 +77,11 @@ def analisar(video, inicio, fim, modo="auto"):
     if modo == "fit":
         return {"layout": "fit", "w": w, "h": h}
 
-    amostras = _detectar_rostos(video, inicio, fim)
+    try:
+        amostras = _detectar_rostos(video, inicio, fim)
+    except Exception as erro:  # sem detector de rosto: quadro inteiro, sem derrubar o processamento
+        print(f"  aviso: deteccao de rosto falhou ({erro}); usando quadro inteiro.", flush=True)
+        return {"layout": "fit", "w": w, "h": h}
     com_rosto = [a for a in amostras if a]
     taxa = len(com_rosto) / max(len(amostras), 1)
 
