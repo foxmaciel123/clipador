@@ -109,7 +109,8 @@ def analisar(video, inicio, fim, modo="auto"):
 
     principais = [max(a, key=lambda r: r["tam"]) for a in com_rosto]
     cx = statistics.median(r["cx"] for r in principais)
-    return {"layout": "crop", "w": w, "h": h, "cx": cx, "taxa_rosto": round(taxa, 2)}
+    cy = statistics.median(r["cy"] for r in principais)
+    return {"layout": "crop", "w": w, "h": h, "cx": cx, "cy": cy, "taxa_rosto": round(taxa, 2)}
 
 
 def _recorte(w, h, proporcao, cx, cy):
@@ -145,3 +146,14 @@ def montar_filtro(plano):
             f"gblur=sigma=28,eq=brightness=-0.08[b1];"
             f"[f0]scale={LARG}:-2[f1];"
             f"[b1][f1]overlay=(W-w)/2:(H-h)/2,setsar=1[v]")
+
+
+def ancora(plano):
+    """Ponto (0 a 1) do quadro final para onde o zoom mira: o rosto no recorte de uma pessoa, o centro no resto."""
+    if plano["layout"] != "crop" or "cy" not in plano:
+        return 0.5, 0.42
+    w, h = plano["w"], plano["h"]
+    cw, ch, x, y = _recorte(w, h, LARG / ALT, plano["cx"], h / 2)
+    ax = (plano["cx"] - x) / cw
+    ay = (plano["cy"] - y) / ch
+    return min(max(ax, 0.2), 0.8), min(max(ay, 0.15), 0.7)

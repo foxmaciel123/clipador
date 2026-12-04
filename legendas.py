@@ -1,8 +1,13 @@
-"""Legenda animada palavra por palavra, no formato ASS (queimada no video pelo ffmpeg)."""
+"""Legenda animada e gancho do topo, no formato ASS (queimados no video pelo ffmpeg/libass).
 
-MAX_PALAVRAS = 3
-MAX_LETRAS = 16
-PAUSA_QUEBRA = 0.6
+- 3 a 6 palavras por vez, quebrando na pausa e na pontuacao, sem estourar a largura;
+- a palavra falada acende na cor da marca no inicio exato dela;
+- a palavra-chave fica na cor da marca e maior enquanto o grupo dela esta na tela;
+- o gancho do topo e um trecho literal da fala.
+"""
+import estilo as est
+
+PAUSA_QUEBRA = 0.35
 
 CABECALHO = """[Script Info]
 ScriptType: v4.00+
@@ -13,8 +18,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Corte,{fonte},{tamanho},&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,7,3,{alinhamento},60,60,{margem},1
-
+{estilos}
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
@@ -22,30 +26,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def _tempo(t):
     t = max(t, 0)
-    h = int(t // 3600)
-    m = int(t % 3600 // 60)
-    s = t % 60
-    return f"{h}:{m:02d}:{s:05.2f}"
+    return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
 
 
-def _limpar(palavra):
-    return palavra.strip().strip('.,;:"()[]').upper().replace("{", "").replace("}", "")
+def _texto(palavra, maiusculas):
+    t = palavra.strip().strip('"()[]').replace("{", "").replace("}", "").replace("\\", "")
+    t = t.rstrip(",;:.") if not t.endswith("...") else t.rstrip(".")
+    return t.upper() if maiusculas else t
 
 
-def _agrupar(palavras):
+def _agrupar(palavras, letras_max):
     grupos, atual, letras = [], [], 0
     for i, p in enumerate(palavras):
-        texto = _limpar(p["w"])
-        if not texto:
+        if not p["t"]:
             continue
-        if atual and (len(atual) >= MAX_PALAVRAS or letras + len(texto) > MAX_LETRAS):
+        if atual and (len(atual) >= 6 or letras + len(p["t"]) + 1 > letras_max):
             grupos.append(atual)
             atual, letras = [], 0
-        atual.append({"t": texto, "s": p["s"], "e": p["e"]})
-        letras += len(texto)
+        atual.append(p)
+        letras += len(p["t"]) + 1
         prox = palavras[i + 1] if i + 1 < len(palavras) else None
-        fim_frase = p["w"].rstrip().endswith((".", "?", "!", ","))
-        if prox is None or fim_frase or prox["s"] - p["e"] > PAUSA_QUEBRA:
+        fim_frase = p["w"].rstrip().endswith((".", "?", "!"))
+        virgula = p["w"].rstrip().endswith((",", ";", ":")) and len(atual) >= 3
+        if prox is None or fim_frase or virgula or prox["s"] - p["e"] > PAUSA_QUEBRA:
             grupos.append(atual)
             atual, letras = [], 0
     if atual:
@@ -53,28 +56,63 @@ def _agrupar(palavras):
     return grupos
 
 
-def gerar_ass(palavras, inicio_corte, destino, layout="crop", fonte="Poppins", destaque="&H0000F6FF&"):
-    """Escreve o .ass com tempos relativos ao inicio do corte.
+def gerar_ass(palavras, destino, e, layout="crop", chaves=(), gancho=None, duracao=None):
+    """palavras: [{w, s, e}] com tempos relativos ao corte final; chaves: indices das palavras-chave."""
+    e = est.normalizar(e)
+    f = est.FONTES[e["fonte"]]
+    destaque = est.cor_ass(e["cor"])
+    branco, preto = "&H00FFFFFF", "&H00000000"
 
-    destaque: cor da palavra falada, em BGR (padrao: amarelo).
-    """
-    if layout == "split":  # legenda na emenda entre os dois quadros
+    if e["legenda"] == "caixa":
+        borda, contorno, sombra, cor_borda = 3, 16, 0, "&H38101010"
+    else:
+        borda, contorno, sombra, cor_borda = 1, 7, 3, preto
+    if layout == "split" or e["posicao"] == "meio":
         alinhamento, margem = 5, 0
     else:
         alinhamento, margem = 2, 430
-    linhas = [CABECALHO.format(fonte=fonte, tamanho=92, alinhamento=alinhamento, margem=margem)]
-    for grupo in _agrupar(palavras):
-        for i, ativa in enumerate(grupo):
-            ini = ativa["s"] - inicio_corte
-            fim = (grupo[i + 1]["s"] if i + 1 < len(grupo) else ativa["e"] + 0.12) - inicio_corte
-            if fim - ini < 0.05:
-                fim = ini + 0.05
+    estilos = (f"Style: Corte,{f['familia']},{f['tamanho']},{branco},{branco},{cor_borda},&H80000000,"
+               f"{f['negrito']},0,0,0,100,100,0,0,{borda},{contorno},{sombra},{alinhamento},60,60,{margem},1\n")
+
+    # gancho: caixa na cor da marca, texto escuro ou claro conforme o contraste
+    tamanho_gancho = int(f["tamanho"] * 0.86)
+    texto_gancho = "&H00101010" if est.cor_clara(e["cor"]) else branco
+    estilos += (f"Style: Gancho,{f['familia']},{tamanho_gancho},{texto_gancho},{texto_gancho},{destaque},&H00000000,"
+                f"{f['negrito']},0,0,0,100,100,0,0,3,18,0,8,90,90,250,1\n")
+
+    itens = [{"w": p["w"], "t": _texto(p["w"], e["maiusculas"]), "s": p["s"], "e": p["e"], "i": i}
+             for i, p in enumerate(palavras)]
+    chaves = set(chaves)
+    linhas = [CABECALHO.format(estilos=estilos)]
+
+    if gancho and e["gancho"] != "desligado":
+        fim = (duracao or 3.8) if e["gancho"] == "todo" else min(3.8, duracao or 3.8)
+        txt = gancho.replace("{", "").replace("}", "").replace("\\", "").replace("\n", " ").strip()
+        txt = txt.upper() if e["maiusculas"] else txt
+        linhas.append(f"Dialogue: 1,{_tempo(0.1)},{_tempo(fim)},Gancho,,0,0,0,,"
+                      f"{{\\q0\\fad(160,220)}}{txt}\n")
+
+    grupos = _agrupar(itens, f["letras"])
+    for g, grupo in enumerate(grupos):
+        fim_grupo = grupo[-1]["e"] + 0.12
+        if g + 1 < len(grupos):
+            prox_inicio = grupos[g + 1][0]["s"]
+            if prox_inicio - grupo[-1]["e"] < 0.3:  # evita piscar entre grupos colados
+                fim_grupo = prox_inicio
+            fim_grupo = min(fim_grupo, prox_inicio)
+        for k, ativa in enumerate(grupo):
+            ini = ativa["s"]
+            fim = grupo[k + 1]["s"] if k + 1 < len(grupo) else fim_grupo
+            if fim - ini < 0.04:
+                fim = ini + 0.04
             partes = []
-            for j, p in enumerate(grupo):
-                if j == i:
-                    partes.append("{\\c" + destaque + "\\fscx108\\fscy108}" + p["t"] + "{\\c&HFFFFFF&\\fscx100\\fscy100}")
-                else:
-                    partes.append(p["t"])
+            for p in grupo:
+                tam = 118 if p["i"] in chaves else 100
+                if p is ativa:
+                    tam += 8
+                cor = destaque if (p is ativa or p["i"] in chaves) else branco
+                partes.append(f"{{\\c{cor}\\fscx{tam}\\fscy{tam}}}{p['t']}")
             linhas.append(f"Dialogue: 0,{_tempo(ini)},{_tempo(fim)},Corte,,0,0,0,,{' '.join(partes)}\n")
-    with open(destino, "w", encoding="utf-8") as f:
-        f.writelines(linhas)
+
+    with open(destino, "w", encoding="utf-8") as arq:
+        arq.writelines(linhas)

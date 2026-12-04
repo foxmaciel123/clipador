@@ -28,12 +28,13 @@ import uuid
 import zipfile
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import clipador  # noqa: E402
+import estilo as est  # noqa: E402
 
 clipador.carregar_env()
 
@@ -339,7 +340,11 @@ def trabalhador():
                     job["nome"] = titulo
             salvar_job(job)
             p = job["parametros"]
+            caminho_estilo = os.path.join(pasta, "estilo.json")
+            with open(caminho_estilo, "w", encoding="utf-8") as f:
+                json.dump(est.normalizar(job.get("estilo")), f, ensure_ascii=False)
             cmd = [sys.executable, "-u", os.path.join(AQUI, "clipador.py"), os.path.join(pasta, job["arquivo"]),
+                   "--estilo", caminho_estilo,
                    "-n", str(p["quantidade"]), "--min", str(p["min"]), "--max", str(p["max"]),
                    "--enquadramento", p["enquadramento"], "--saida", os.path.join(pasta, "cortes"), *ARGS_EXTRA]
             with open(os.path.join(pasta, "log.txt"), "w", encoding="utf-8") as log:
@@ -397,6 +402,14 @@ def estatico(nome: str):
     if not os.path.exists(caminho):
         raise HTTPException(404)
     return FileResponse(caminho, headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.get("/fontes/{nome}")
+def fonte(nome: str):
+    arquivos = {f["arquivo"] for f in est.FONTES.values()}
+    if nome not in arquivos:
+        raise HTTPException(404)
+    return FileResponse(os.path.join(est.PASTA_FONTES, nome), headers={"Cache-Control": "public, max-age=604800"})
 
 
 # ---------------- acesso ----------------
@@ -510,6 +523,56 @@ def remover_chave(nome: str):
     return situacao_chaves()
 
 
+# ---------------- perfis de marca ----------------
+
+def lista_perfis():
+    perfis = ler_config().get("perfis") or {}
+    if not perfis:
+        return [dict(est.normalizar({}), id="padrao")]
+    return sorted((dict(est.normalizar(p), id=i) for i, p in perfis.items()), key=lambda p: p["nome"].lower())
+
+
+def perfil_por_id(perfil_id):
+    for p in lista_perfis():
+        if p["id"] == perfil_id:
+            return p
+    return lista_perfis()[0]
+
+
+@app.get("/api/perfis", dependencies=[Depends(usuario)])
+def ver_perfis():
+    return {"perfis": lista_perfis(), "padrao": est.PADRAO,
+            "fontes": {nome: {"arquivo": f["arquivo"]} for nome, f in est.FONTES.items()},
+            "opcoes": {k: list(v) for k, v in est.OPCOES.items()}}
+
+
+@app.post("/api/perfis", dependencies=[Depends(usuario)])
+def salvar_perfil(dados: dict = Body(...)):
+    perfil_id = str(dados.get("id") or "")
+    if not re.fullmatch(r"[a-z0-9]{1,24}", perfil_id):
+        perfil_id = uuid.uuid4().hex[:10]
+    perfil = est.normalizar(dados)
+    with trava:
+        cfg = ler_config()
+        perfis = cfg.setdefault("perfis", {})
+        if not perfis and perfil_id != "padrao":  # o perfil padrao continua na lista depois do primeiro perfil novo
+            perfis["padrao"] = est.normalizar({})
+        if perfil_id not in perfis and len(perfis) >= 100:
+            raise HTTPException(400, "Limite de 100 perfis atingido.")
+        perfis[perfil_id] = perfil
+        gravar_config(cfg)
+    return {"perfis": lista_perfis(), "salvo": perfil_id}
+
+
+@app.delete("/api/perfis/{perfil_id}", dependencies=[Depends(usuario)])
+def apagar_perfil(perfil_id: str):
+    with trava:
+        cfg = ler_config()
+        (cfg.get("perfis") or {}).pop(perfil_id, None)
+        gravar_config(cfg)
+    return {"perfis": lista_perfis()}
+
+
 # ---------------- downloads do YouTube ----------------
 
 def situacao_downloads():
@@ -606,13 +669,14 @@ def link_valido(link):
 
 @app.post("/api/jobs/link", dependencies=[Depends(usuario)])
 def criar_por_link(link: str = Form(...), quantidade: int = Form(5), minimo: float = Form(20),
-                   maximo: float = Form(60), enquadramento: str = Form("auto")):
+                   maximo: float = Form(60), enquadramento: str = Form("auto"), perfil: str = Form("")):
     parametros = validar_parametros(quantidade, minimo, maximo, enquadramento)
+    estilo_job = perfil_por_id(perfil)
     link = link_valido(link)
     job_id = uuid.uuid4().hex[:12]
     os.makedirs(pasta_job(job_id))
     job = {"id": job_id, "nome": link, "link": link, "arquivo": None, "status": "na fila",
-           "criado": time.time(), "parametros": parametros}
+           "criado": time.time(), "parametros": parametros, "estilo": estilo_job}
     salvar_job(job)
     fila.put(job_id)
     return job
@@ -620,18 +684,19 @@ def criar_por_link(link: str = Form(...), quantidade: int = Form(5), minimo: flo
 
 @app.post("/api/jobs", dependencies=[Depends(usuario)])
 def criar(video: UploadFile = File(...), quantidade: int = Form(5), minimo: float = Form(20),
-          maximo: float = Form(60), enquadramento: str = Form("auto")):
+          maximo: float = Form(60), enquadramento: str = Form("auto"), perfil: str = Form("")):
     ext = os.path.splitext(video.filename or "")[1].lower()
     if ext not in EXTENSOES:
         raise HTTPException(400, "Esse arquivo não é um vídeo aceito. Use MP4, MOV, MKV, WEBM, M4V ou AVI.")
     parametros = validar_parametros(quantidade, minimo, maximo, enquadramento)
+    estilo_job = perfil_por_id(perfil)
     job_id = uuid.uuid4().hex[:12]
     pasta = pasta_job(job_id)
     os.makedirs(pasta)
     with open(os.path.join(pasta, "video" + ext), "wb") as destino:
         shutil.copyfileobj(video.file, destino, 1024 * 1024)
     job = {"id": job_id, "nome": os.path.basename(video.filename), "arquivo": "video" + ext,
-           "status": "na fila", "criado": time.time(), "parametros": parametros}
+           "status": "na fila", "criado": time.time(), "parametros": parametros, "estilo": estilo_job}
     salvar_job(job)
     fila.put(job_id)
     return job

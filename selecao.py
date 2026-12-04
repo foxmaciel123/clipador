@@ -221,3 +221,41 @@ def selecionar(palavras, n=5, dmin=20, dmax=60, usar_ia=True):
         if len(escolhidos) == n:
             break
     return escolhidos, origem
+
+
+PROMPT_EDICAO = """Você edita cortes verticais para Reels e TikTok em português do Brasil.
+
+Abaixo estão as palavras faladas num corte, numeradas, com o segundo em que cada uma começa.
+
+Responda SOMENTE com JSON válido, neste formato:
+{{"gancho": "trecho copiado da fala", "palavras_chave": [3, 17, 25]}}
+
+Regras:
+- gancho: um trecho copiado literalmente da fala, de 3 a 7 palavras seguidas, o mais forte do corte (promessa, dor, número, revelação). Não invente palavras, não troque a ordem, não resuma.
+- palavras_chave: os números das palavras de maior impacto (números, valores, benefícios, dores, nomes próprios, verbos fortes). Uma por frase, no máximo uma a cada 2 a 4 segundos. Nunca artigo, preposição, pronome ou conectivo.
+
+PALAVRAS:
+{palavras}
+"""
+
+
+def enriquecer(palavras):
+    """IA escolhe o gancho (trecho literal da fala) e as palavras-chave do corte. Devolve (None, None) sem IA."""
+    if not tem_ia() or not palavras:
+        return None, None
+    linhas = "\n".join(f"[{i}] ({p['s']:.1f}s) {p['w']}" for i, p in enumerate(palavras))
+    try:
+        resposta = _chamar_ia(PROMPT_EDICAO.format(palavras=linhas))
+        m = re.search(r"\{.*\}", resposta or "", re.S)
+        dados = json.loads(m.group(0)) if m else {}
+    except Exception as e:  # rede, JSON invalido etc.: segue com as regras
+        print(f"  aviso: edicao por IA falhou ({e}); usando regras.", flush=True)
+        return None, None
+    gancho = str(dados.get("gancho", "")).strip() or None
+    chaves = []
+    for i in dados.get("palavras_chave", []) or []:
+        try:
+            chaves.append(int(i))
+        except (TypeError, ValueError):
+            continue
+    return gancho, chaves

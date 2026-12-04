@@ -16,7 +16,9 @@ import time
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 
+import edicao  # noqa: E402
 import enquadramento  # noqa: E402
+import estilo as est  # noqa: E402
 import legendas  # noqa: E402
 import selecao  # noqa: E402
 import transcricao  # noqa: E402
@@ -38,27 +40,72 @@ def carregar_env():
                     os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-def renderizar(video, corte, palavras, pasta, indice, args):
+def tem_audio(video):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                        "-of", "csv=p=0", video], capture_output=True, text=True)
+    return bool(r.stdout.strip())
+
+
+def renderizar(video, corte, palavras, pasta, indice, args, e, audio=True):
     ini = max(corte["s"] - FOLGA_INICIO, 0)
     fim = corte["e"] + FOLGA_FIM
+    dur = fim - ini
     plano = enquadramento.analisar(video, ini, fim, args.enquadramento)
+
+    # palavras do corte em tempo relativo
+    do_corte = [{"w": p["w"], "s": p["s"] - ini, "e": p["e"] - ini} for p in palavras
+                if p["s"] >= corte["s"] - 0.01 and p["e"] <= corte["e"] + 0.01]
+
+    # 1. silencios: o que fica e o novo relogio
+    trechos = edicao.intervalos_de_fala(do_corte, dur, cortar=e["cortar_silencio"])
+    dur_final = edicao.duracao_final(trechos)
+    finais = [{"w": p["w"], "s": edicao.remapear(p["s"], trechos), "e": edicao.remapear(p["e"], trechos)}
+              for p in do_corte]
+
+    # 2. gancho e palavras-chave (IA ou regras)
+    gancho, chaves = (None, None) if args.sem_ia else selecao.enriquecer(finais)
+    if not gancho or not edicao.gancho_valido(gancho, finais):
+        gancho = edicao.gancho_por_regra(finais)
+    chaves = edicao.espacar(chaves if chaves is not None else edicao.chaves_por_regra(finais), finais)
+
+    # 3. filtro de video: corte de silencio, enquadramento, zoom, legenda
     filtro = enquadramento.montar_filtro(plano)
+    prefixo = "[0:v]fps=30"
+    if e["cortar_silencio"] and trechos != [(0.0, round(round(dur * 30) / 30, 4))]:
+        prefixo += f",select='{edicao.filtro_selecao(trechos)}',setpts=N/(30*TB)"
+    filtro = filtro.replace("[0:v]", prefixo + "[base];[base]", 1)
+    expr = edicao.expressao_zoom([finais[i]["s"] for i in chaves], dur_final, e["zoom"], plano["layout"])
+    corpo = filtro[:-len("[v]")]
+    if expr:
+        ax, ay = enquadramento.ancora(plano)
+        corpo += "," + edicao.filtro_zoom(expr, ax, ay)
 
     nome = f"corte_{indice:02d}"
-    if not args.sem_legenda:
-        do_corte = [p for p in palavras if p["s"] >= corte["s"] - 0.01 and p["e"] <= corte["e"] + 0.01]
-        legendas.gerar_ass(do_corte, ini, os.path.join(pasta, nome + ".ass"),
-                           layout=plano["layout"], fonte=args.fonte)
-        filtro = filtro[:-len("[v]")] + f"[semleg];[semleg]ass={nome}.ass[v]"
+    if args.sem_legenda:
+        filtro = corpo + "[v]"
+    else:
+        legendas.gerar_ass(finais, os.path.join(pasta, nome + ".ass"), e, layout=plano["layout"],
+                           chaves=chaves, gancho=gancho, duracao=dur_final)
+        filtro = corpo + f"[semleg];[semleg]ass={nome}.ass:fontsdir={est.PASTA_FONTES}[v]"
+
+    mapa_audio = []
+    if audio:
+        if e["cortar_silencio"] and trechos != [(0.0, round(round(dur * 30) / 30, 4))]:
+            filtro += ";" + edicao.filtro_audio(trechos)
+        else:
+            filtro += ";[0:a]anull[a]"
+        mapa_audio = ["-map", "[a]", "-c:a", "aac", "-b:a", "128k"]
 
     cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{ini:.3f}", "-i", os.path.abspath(video),
-           "-t", f"{fim - ini:.3f}", "-filter_complex", filtro, "-map", "[v]", "-map", "0:a:0?",
+           "-t", f"{dur:.3f}", "-filter_complex", filtro, "-map", "[v]", *mapa_audio,
            "-c:v", "libx264", "-preset", args.preset, "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30",
-           "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", nome + ".mp4"]
+           "-movflags", "+faststart", nome + ".mp4"]
     subprocess.run(cmd, check=True, cwd=pasta)  # cwd na pasta: o filtro ass usa caminho relativo
     if not args.sem_legenda and not args.manter_ass:
         os.remove(os.path.join(pasta, nome + ".ass"))
-    return nome + ".mp4", plano
+    extras = {"gancho": gancho, "palavras_chave": [finais[i]["w"] for i in chaves],
+              "duracao_final": round(dur_final, 1), "silencio_cortado": round(dur - dur_final, 1)}
+    return nome + ".mp4", plano, extras
 
 
 def main():
@@ -75,7 +122,7 @@ def main():
     ap.add_argument("--sem-ia", action="store_true", help="escolher os momentos por regras, sem IA")
     ap.add_argument("--sem-legenda", action="store_true")
     ap.add_argument("--manter-ass", action="store_true", help="guardar os arquivos .ass das legendas")
-    ap.add_argument("--fonte", default="Poppins", help="fonte da legenda instalada no sistema")
+    ap.add_argument("--estilo", default=None, help="arquivo JSON do perfil de marca (cor, fonte, legenda, zoom...)")
     ap.add_argument("--preset", default="veryfast", help="preset do x264 (veryfast, fast, medium)")
     args = ap.parse_args()
 
@@ -101,18 +148,22 @@ def main():
     print(f"    {len(cortes)} cortes (selecao por {origem})")
 
     print("3/3 Renderizando...")
+    e = est.carregar(args.estilo)
+    audio = tem_audio(args.video)
     relatorio = []
     for i, c in enumerate(cortes, 1):
-        arquivo, plano = renderizar(args.video, c, palavras, pasta, i, args)
+        arquivo, plano, extras = renderizar(args.video, c, palavras, pasta, i, args, e, audio)
         relatorio.append({
             "arquivo": arquivo, "titulo": c["titulo"], "nota": c["nota"],
-            "inicio": round(c["s"], 2), "fim": round(c["e"], 2), "duracao": round(c["e"] - c["s"], 1),
+            "inicio": round(c["s"], 2), "fim": round(c["e"], 2), "duracao": extras["duracao_final"],
             "layout": plano["layout"], "motivo": c["motivo"], "legenda_post": c["legenda_post"],
+            "gancho": extras["gancho"], "palavras_chave": extras["palavras_chave"],
+            "silencio_cortado": extras["silencio_cortado"],
         })
-        print(f"    {arquivo}  nota {c['nota']:.0f}  {c['e'] - c['s']:.0f}s  [{plano['layout']}]  {c['titulo']}")
+        print(f"    {arquivo}  nota {c['nota']:.0f}  {extras['duracao_final']:.0f}s  [{plano['layout']}]  {c['titulo']}", flush=True)
 
     with open(os.path.join(pasta, "cortes.json"), "w", encoding="utf-8") as f:
-        json.dump({"video": os.path.basename(args.video), "selecao": origem, "cortes": relatorio},
+        json.dump({"video": os.path.basename(args.video), "selecao": origem, "estilo": e, "cortes": relatorio},
                   f, ensure_ascii=False, indent=2)
     print(f"Pronto em {time.time() - t0:.0f}s. Cortes em: {pasta}/")
 

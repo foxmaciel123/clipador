@@ -278,6 +278,46 @@ fieldset legend { padding: 0; }
 .opcao-download ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; max-width: 64ch; }
 .form-senha { display: grid; gap: 14px; max-width: 380px; }
 
+/* perfis de marca */
+select.campo-select { width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1.5px solid var(--linha-forte); background: var(--superficie); }
+.linha-perfil { display: grid; gap: 6px; }
+.linha-perfil .topo-perfil { display: flex; justify-content: space-between; align-items: baseline; }
+.linha-perfil a { font-size: 13px; }
+.perfis { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 4px; }
+.perfil { border: 1px solid var(--linha); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; }
+.perfil.ativo { border-color: var(--tinta); box-shadow: inset 0 0 0 1px var(--tinta); }
+.perfil strong { display: block; font-size: 15px; }
+.perfil .resumo { font-size: 13px; color: var(--tinta-suave); margin: 2px 0 8px; }
+.perfil .acoes { display: flex; gap: 4px; flex-wrap: wrap; }
+.pv {
+  width: 64px; aspect-ratio: 9 / 16; border-radius: 9px; position: relative; overflow: hidden; container-type: inline-size;
+  background: radial-gradient(circle at 50% 36%, #6B7896 0 17%, transparent 17.5%),
+              radial-gradient(ellipse 46% 30% at 50% 82%, #56637F 0 99%, transparent 100%), linear-gradient(170deg, #2A3756, #121B31);
+  font-weight: 400; line-height: 1.05;
+}
+.pv.grande { width: 210px; border-radius: 22px; box-shadow: inset 0 0 0 5px #1D2A48; }
+.pv-gancho { position: absolute; top: 12%; left: 50%; transform: translateX(-50%); padding: 1.6cqw 3cqw; font-size: 7.4cqw; white-space: nowrap; }
+.pv-leg { position: absolute; left: 3%; right: 3%; bottom: 23%; text-align: center; font-size: 10cqw; color: #fff; }
+.pv-leg.meio { bottom: auto; top: 50%; transform: translateY(-50%); }
+.pv-leg.contorno span { -webkit-text-stroke: 1.4cqw #000; paint-order: stroke fill; text-shadow: 0 1cqw 0 rgba(0,0,0,.35); }
+.pv-leg.caixa span { background: rgba(16,16,16,.78); padding: 1.2cqw 2.4cqw; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.pv-leg b { font-weight: inherit; font-size: 118%; }
+.editor { display: grid; grid-template-columns: 1fr 230px; gap: 28px; border-top: 1px solid var(--linha); margin-top: 18px; padding-top: 20px; }
+.editor form { display: grid; gap: 16px; align-content: start; }
+.editor .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.cor-linha { display: flex; gap: 8px; align-items: center; }
+.cor-linha input[type=color] { width: 52px; height: 44px; padding: 3px; border: 1.5px solid var(--linha-forte); border-radius: 8px; background: var(--superficie); cursor: pointer; }
+.cor-linha input[type=text] { max-width: 130px; text-transform: uppercase; }
+.marcar { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 600; cursor: pointer; }
+.marcar input { width: 20px; height: 20px; accent-color: var(--tinta); }
+.segmento { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--papel); flex-wrap: wrap; }
+.segmento label { padding: 7px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--tinta-suave); cursor: pointer; }
+.segmento input { position: absolute; opacity: 0; pointer-events: none; }
+.segmento label:has(input:checked) { background: var(--superficie); color: var(--tinta); box-shadow: 0 0 0 1px var(--linha); }
+.segmento label:has(input:focus-visible) { outline: 3px solid var(--tinta); outline-offset: 1px; }
+.editor .previa-lado { display: grid; gap: 8px; justify-items: center; align-content: start; position: sticky; top: 90px; }
+.editor .previa-lado span { font-size: 13px; color: var(--tinta-suave); text-align: center; }
+
 /* aviso flutuante */
 .toast {
   position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
@@ -302,6 +342,9 @@ fieldset legend { padding: 0; }
   .conta .email { display: none; }
   main { padding: 24px 16px 64px; }
   .chave { grid-template-columns: 1fr; gap: 8px; }
+  .editor { grid-template-columns: 1fr; }
+  .editor .previa-lado { position: static; order: -1; }
+  .editor .duas { grid-template-columns: 1fr; }
   .cortes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 14px; }
 }
 @media (max-width: 560px) {
@@ -441,6 +484,11 @@ fieldset legend { padding: 0; }
             </div>
           </fieldset>
 
+          <div class="linha-perfil">
+            <div class="topo-perfil"><label class="rotulo" for="perfil-envio">Perfil de marca</label><a class="link" href="#/configuracoes">Gerenciar perfis</a></div>
+            <select id="perfil-envio" class="campo-select"></select>
+          </div>
+
           <div>
             <p class="erro-form" id="envio-erro" role="alert"></p>
             <button class="botao" id="botao-gerar" type="submit">Gerar cortes</button>
@@ -462,8 +510,56 @@ fieldset legend { padding: 0; }
     <!-- ---------- configuracoes ---------- -->
     <section id="vista-configuracoes" hidden>
       <h2>Configurações</h2>
-      <p class="sub2">Chaves de IA e senha de acesso.</p>
+      <p class="sub2">Perfis de marca, chaves de IA, downloads e senha de acesso.</p>
       <div class="config">
+        <div class="painel" id="painel-perfis">
+          <h3>Perfis de marca</h3>
+          <p class="sub2">Cada cliente com a cor, a fonte e o estilo dele. Você escolhe o perfil na hora de gerar os cortes.</p>
+          <div class="perfis" id="lista-perfis"></div>
+          <button class="botao secundario pequeno" type="button" id="novo-perfil">Novo perfil</button>
+
+          <div class="editor" id="editor-perfil" hidden>
+            <form id="form-perfil" novalidate>
+              <div class="campo"><label for="pf-nome">Nome do perfil</label>
+                <input id="pf-nome" name="nome" type="text" maxlength="60" placeholder="Ex.: KM Calçados" required></div>
+              <div class="duas">
+                <div class="campo"><label for="pf-cor-texto">Cor de destaque</label>
+                  <div class="cor-linha"><input type="color" id="pf-cor" aria-label="Escolher cor"><input type="text" id="pf-cor-texto" name="cor" maxlength="7" spellcheck="false"></div>
+                  <span class="ajuda">Vai na palavra falada, na palavra-chave e no gancho.</span></div>
+                <div class="campo"><label for="pf-fonte">Fonte</label><select id="pf-fonte" name="fonte" class="campo-select"></select></div>
+              </div>
+              <div class="campo"><span class="rotulo">Estilo da legenda</span>
+                <div class="segmento" role="radiogroup" aria-label="Estilo da legenda">
+                  <label><input type="radio" name="legenda" value="contorno">Contorno</label>
+                  <label><input type="radio" name="legenda" value="caixa">Caixa escura</label>
+                </div></div>
+              <div class="campo"><span class="rotulo">Posição da legenda</span>
+                <div class="segmento" role="radiogroup" aria-label="Posição da legenda">
+                  <label><input type="radio" name="posicao" value="baixo">Embaixo</label>
+                  <label><input type="radio" name="posicao" value="meio">No meio</label>
+                </div></div>
+              <div class="duas">
+                <div class="campo"><label for="pf-gancho">Título-gancho no topo</label>
+                  <select id="pf-gancho" name="gancho" class="campo-select">
+                    <option value="inicio">Só nos primeiros segundos</option><option value="todo">Durante o corte todo</option><option value="desligado">Sem gancho</option>
+                  </select><span class="ajuda">Sempre um trecho da própria fala.</span></div>
+                <div class="campo"><label for="pf-zoom">Zoom</label>
+                  <select id="pf-zoom" name="zoom" class="campo-select">
+                    <option value="dinamico">Dinâmico</option><option value="leve">Leve</option><option value="desligado">Sem zoom</option>
+                  </select><span class="ajuda">Zoom nas palavras-chave, a cada 2 a 4 segundos.</span></div>
+              </div>
+              <label class="marcar"><input type="checkbox" name="maiusculas">Legenda em letras maiúsculas</label>
+              <label class="marcar"><input type="checkbox" name="cortar_silencio">Cortar pausas e silêncios da fala</label>
+              <p class="erro-form" id="perfil-erro" role="alert"></p>
+              <div class="acoes" style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="botao" type="submit">Salvar perfil</button>
+                <button class="botao secundario" type="button" id="cancelar-perfil">Cancelar</button>
+              </div>
+            </form>
+            <div class="previa-lado"><div id="previa-perfil"></div><span>Prévia aproximada. O corte final usa a mesma fonte e cor.</span></div>
+          </div>
+        </div>
+
         <div class="painel">
           <h3>Chaves de IA</h3>
           <p class="sub2">A transcrição usa Groq ou OpenAI. A escolha dos melhores momentos usa Anthropic, OpenAI ou Groq, nessa ordem. Sem nenhuma chave, tudo roda no próprio servidor: funciona, mas é mais lento e os cortes ficam piores.</p>
@@ -670,6 +766,7 @@ async function abrirApp() {
   mudarVista();
   carregarChaves();
   carregarDownloads();
+  carregarPerfis();
   atualizarJobs();
 }
 function mudarVista() {
@@ -728,6 +825,7 @@ $("#form-envio").addEventListener("submit", async ev => {
   dados.append("quantidade", $("#qtd").textContent);
   dados.append("minimo", min); dados.append("maximo", max);
   dados.append("enquadramento", ev.target.enquadramento.value);
+  dados.append("perfil", $("#perfil-envio").value || "");
 
   if (origem === "link") {
     dados.append("link", link);
@@ -829,7 +927,8 @@ function cortesHTML(job) {
 
 function jobHTML(job) {
   const p = job.parametros;
-  const meta = `${quando(job.criado)}. ${p.quantidade} ${p.quantidade === 1 ? "corte" : "cortes"} de ${p.min} a ${p.max} s, enquadramento ${NOMES_ENQ[p.enquadramento] || p.enquadramento}.`;
+  const perfilNome = job.estilo && job.estilo.nome ? ` Perfil ${job.estilo.nome}.` : "";
+  const meta = `${quando(job.criado)}. ${p.quantidade} ${p.quantidade === 1 ? "corte" : "cortes"} de ${p.min} a ${p.max} s, enquadramento ${NOMES_ENQ[p.enquadramento] || p.enquadramento}.${perfilNome}`;
   let origemHTML = "";
   if (job.link) {
     let site = job.link;
@@ -1011,6 +1110,112 @@ $("#painel-downloads").addEventListener("click", async ev => {
     aviso(b.dataset.removerDownload === "proxy" ? "Proxy removido" : "Cookies removidos");
   } catch (e) { aviso(e.message, true); }
 });
+
+/* ---------------- perfis de marca ---------------- */
+const NOMES_OPCAO = { contorno: "contorno", caixa: "caixa escura", baixo: "embaixo", meio: "no meio",
+  dinamico: "zoom dinâmico", leve: "zoom leve", desligado: "sem zoom" };
+let perfis = [], infoPerfis = null, editando = null;
+
+function corClara(hex) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150;
+}
+function previaHTML(p, grande = false) {
+  const up = t => p.maiusculas ? t.toUpperCase() : t;
+  const corTxt = corClara(p.cor) ? "#101010" : "#ffffff";
+  const gancho = p.gancho !== "desligado"
+    ? `<div class="pv-gancho" style="background:${esc(p.cor)};color:${corTxt}">${esc(up("O segredo das vendas"))}</div>` : "";
+  return `<div class="pv${grande ? " grande" : ""}" style="font-family:'Clip ${esc(p.fonte)}'">${gancho}
+    <div class="pv-leg ${esc(p.legenda)} ${esc(p.posicao)}"><span>${esc(up("Isso muda"))} <b style="color:${esc(p.cor)}">${esc(up("tudo"))}</b></span></div></div>`;
+}
+function carregarFontesPrevia(fontes) {
+  if (document.getElementById("fontes-previa")) return;
+  const css = Object.entries(fontes).map(([nome, f]) =>
+    `@font-face{font-family:"Clip ${nome}";src:url(/fontes/${encodeURIComponent(f.arquivo)});font-display:swap}`).join("");
+  const el = document.createElement("style"); el.id = "fontes-previa"; el.textContent = css;
+  document.head.appendChild(el);
+}
+function desenharPerfis() {
+  $("#lista-perfis").innerHTML = perfis.map(p => `
+    <div class="perfil${editando && editando.id === p.id ? " ativo" : ""}">
+      ${previaHTML(p)}
+      <div><strong>${esc(p.nome)}</strong>
+        <p class="resumo">${esc(p.fonte)}, ${esc(NOMES_OPCAO[p.legenda])}, ${esc(NOMES_OPCAO[p.zoom])}</p>
+        <div class="acoes"><button class="botao secundario pequeno" type="button" data-editar-perfil="${esc(p.id)}">Editar</button>
+        ${p.id !== "padrao" && perfis.length > 1 ? `<button class="botao perigo pequeno" type="button" data-apagar-perfil="${esc(p.id)}">Excluir</button>` : ""}</div>
+      </div>
+    </div>`).join("");
+  const sel = $("#perfil-envio"), atual = sel.value || (() => { try { return localStorage.getItem("clipador_perfil"); } catch (e) { return null; } })();
+  sel.innerHTML = perfis.map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join("");
+  if (perfis.some(p => p.id === atual)) sel.value = atual;
+}
+async function carregarPerfis() {
+  try {
+    infoPerfis = await api("/api/perfis");
+    perfis = infoPerfis.perfis;
+    carregarFontesPrevia(infoPerfis.fontes);
+    $("#pf-fonte").innerHTML = Object.keys(infoPerfis.fontes).map(n => `<option value="${esc(n)}" style="font-family:'Clip ${esc(n)}'">${esc(n)}</option>`).join("");
+    desenharPerfis();
+  } catch (e) {}
+}
+function lerEditor() {
+  const f = $("#form-perfil");
+  return { id: editando ? editando.id : "", nome: f.nome.value.trim(), cor: $("#pf-cor-texto").value.trim(),
+    fonte: f.fonte.value, legenda: f.legenda.value, posicao: f.posicao.value, gancho: f.gancho.value,
+    zoom: f.zoom.value, maiusculas: f.maiusculas.checked, cortar_silencio: f.cortar_silencio.checked };
+}
+function atualizarPrevia() {
+  const p = lerEditor();
+  if (!/^#[0-9a-fA-F]{6}$/.test(p.cor)) p.cor = editando ? editando.cor : "#FFD60A";
+  $("#previa-perfil").innerHTML = previaHTML(p, true);
+}
+function abrirEditor(p) {
+  editando = p;
+  const f = $("#form-perfil");
+  f.nome.value = p.id === "padrao" && !p.salvo ? p.nome : p.nome;
+  $("#pf-cor").value = p.cor; $("#pf-cor-texto").value = p.cor;
+  f.fonte.value = p.fonte; f.legenda.value = p.legenda; f.posicao.value = p.posicao;
+  f.gancho.value = p.gancho; f.zoom.value = p.zoom; f.maiusculas.checked = p.maiusculas; f.cortar_silencio.checked = p.cortar_silencio;
+  $("#perfil-erro").textContent = "";
+  $("#editor-perfil").hidden = false;
+  desenharPerfis(); atualizarPrevia();
+  f.nome.focus();
+}
+$("#novo-perfil").addEventListener("click", () => abrirEditor({ ...(infoPerfis ? infoPerfis.padrao : {}), id: "", nome: "" }));
+$("#cancelar-perfil").addEventListener("click", () => { editando = null; $("#editor-perfil").hidden = true; desenharPerfis(); });
+$("#pf-cor").addEventListener("input", ev => { $("#pf-cor-texto").value = ev.target.value.toUpperCase(); atualizarPrevia(); });
+$("#pf-cor-texto").addEventListener("input", ev => {
+  const v = ev.target.value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) $("#pf-cor").value = v;
+  atualizarPrevia();
+});
+$("#form-perfil").addEventListener("input", ev => { if (ev.target.id !== "pf-cor-texto") atualizarPrevia(); });
+$("#form-perfil").addEventListener("change", atualizarPrevia);
+$("#form-perfil").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const erro = $("#perfil-erro"), p = lerEditor();
+  erro.textContent = "";
+  if (!p.nome) { erro.textContent = "Dê um nome ao perfil, como o nome do cliente."; $("#pf-nome").focus(); return; }
+  if (!/^#[0-9a-fA-F]{6}$/.test(p.cor)) { erro.textContent = "A cor precisa estar no formato #RRGGBB, como #FFD60A."; return; }
+  travar(ev.target, true);
+  try {
+    const r = await api("/api/perfis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) });
+    perfis = r.perfis; editando = null; $("#editor-perfil").hidden = true;
+    desenharPerfis(); $("#perfil-envio").value = r.salvo; aviso("Perfil salvo");
+  } catch (e) { erro.textContent = e.message; }
+  finally { travar(ev.target, false); }
+});
+$("#lista-perfis").addEventListener("click", async ev => {
+  const ed = ev.target.closest("[data-editar-perfil]"), ap = ev.target.closest("[data-apagar-perfil]");
+  if (ed) abrirEditor(perfis.find(p => p.id === ed.dataset.editarPerfil));
+  if (ap) {
+    const p = perfis.find(x => x.id === ap.dataset.apagarPerfil);
+    if (!confirm(`Excluir o perfil "${p.nome}"? Os cortes já feitos não mudam.`)) return;
+    try { perfis = (await api(`/api/perfis/${p.id}`, { method: "DELETE" })).perfis; desenharPerfis(); aviso("Perfil excluído"); }
+    catch (e) { aviso(e.message, true); }
+  }
+});
+$("#perfil-envio").addEventListener("change", ev => { try { localStorage.setItem("clipador_perfil", ev.target.value); } catch (e) {} });
 
 $("#form-senha").addEventListener("submit", async ev => {
   ev.preventDefault();

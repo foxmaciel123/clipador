@@ -52,6 +52,20 @@ O YouTube costuma bloquear downloads vindos de servidores. Em Configuracoes da
 para cadastrar um proxy residencial (mais confiavel, pago) e/ou cookies de uma
 conta secundaria do YouTube (gratis, nem sempre basta). Sem isso, envie o arquivo. Links para enderecos internos da rede sao recusados.
 
+## Pacote visual e perfis de marca
+
+Cada cliente pode ter um perfil (Configuracoes > Perfis de marca): cor de destaque,
+fonte, legenda com contorno ou caixa escura, posicao, titulo-gancho, zoom e corte
+de silencio. Regras aplicadas em todo corte:
+
+- legenda de 3 a 6 palavras, quebrando na pausa; a palavra falada acende na cor da marca;
+- uma palavra-chave por frase fica maior e na cor da marca (escolhida pela IA ou por regra);
+- zoom lento contínuo e zoom nas palavras-chave, a cada 2 a 4 s, mirando no rosto;
+- titulo-gancho no topo, sempre um trecho literal da fala;
+- pausas acima de 0,45 s sao cortadas, com audio e video alinhados ao quadro.
+
+Fontes em `fontes/` (todas com licenca OFL).
+
 ## Como funciona
 
 1. `transcricao.py` - extrai o audio e transcreve com tempo por palavra.
