@@ -48,8 +48,9 @@ paga a transcricao outra vez.
 No painel, a aba "Link" aceita YouTube, Instagram, TikTok, Vimeo e outros sites
 suportados pelo yt-dlp (videos publicos ou nao listados, ate 3 horas). O yt-dlp
 e atualizado a cada inicio do container, porque o YouTube muda com frequencia.
-O YouTube as vezes bloqueia downloads vindos de servidores; nesse caso, envie o
-arquivo. Links para enderecos internos da rede sao recusados.
+O YouTube costuma bloquear downloads vindos de servidores. Em Configuracoes da
+para cadastrar um proxy residencial (mais confiavel, pago) e/ou cookies de uma
+conta secundaria do YouTube (gratis, nem sempre basta). Sem isso, envie o arquivo. Links para enderecos internos da rede sao recusados.
 
 ## Como funciona
 

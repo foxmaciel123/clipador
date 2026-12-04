@@ -51,6 +51,7 @@ JOB_RE = re.compile(r"[0-9a-f]{12}")
 
 os.makedirs(DADOS, exist_ok=True)
 CONFIG = os.path.join(DADOS, "config.json")
+COOKIES = os.path.join(DADOS, "youtube_cookies.txt")
 trava = threading.RLock()
 fila = queue.Queue()
 tentativas = {}  # ip -> [horarios de falha de login]
@@ -240,7 +241,13 @@ def mensagem_de_erro(log):
 def erro_download(texto):
     t = texto.lower()
     if "sign in to confirm" in t or "not a bot" in t:
-        return "O YouTube bloqueou o download a partir do servidor. Baixe o vídeo no computador e envie o arquivo."
+        tem_proxy, tem_cookies = bool(ler_config().get("proxy")), os.path.exists(COOKIES)
+        if tem_proxy or tem_cookies:
+            usados = " e ".join(n for n, ok in (("o proxy", tem_proxy), ("os cookies", tem_cookies)) if ok)
+            return (f"O YouTube bloqueou o download mesmo com {usados}. Troque o proxy, exporte os cookies "
+                    "de novo ou envie o arquivo.")
+        return ("O YouTube bloqueou o download a partir do servidor. Configure um proxy ou cookies em "
+                "Configurações, ou envie o arquivo.")
     if "private video" in t:
         return "Esse vídeo é privado. Use um vídeo público ou não listado, ou envie o arquivo."
     if "members-only" in t or "join this channel" in t:
@@ -271,6 +278,11 @@ def baixar(job, pasta):
            "--progress-template", "download:BAIXANDO %(progress._percent_str)s",
            "--print", "after_move:TITULO %(title)s",
            "-o", os.path.join(pasta, "video.%(ext)s")]
+    proxy = ler_config().get("proxy")
+    if proxy:
+        cmd += ["--proxy", proxy]
+    if os.path.exists(COOKIES):  # o yt-dlp regrava o arquivo com os cookies renovados
+        cmd += ["--cookies", COOKIES]
     deno = os.path.join(os.path.dirname(sys.executable), "deno")
     if os.path.exists(deno):  # o YouTube exige um motor JavaScript
         cmd += ["--js-runtimes", f"deno:{deno}"]
@@ -496,6 +508,66 @@ def remover_chave(nome: str):
         cfg.get("chaves", {}).pop(nome, None)
         gravar_config(cfg)
     return situacao_chaves()
+
+
+# ---------------- downloads do YouTube ----------------
+
+def situacao_downloads():
+    return {"proxy": bool(ler_config().get("proxy")), "cookies": os.path.exists(COOKIES)}
+
+
+@app.get("/api/downloads", dependencies=[Depends(usuario)])
+def ver_downloads():
+    return situacao_downloads()
+
+
+@app.post("/api/downloads/proxy", dependencies=[Depends(usuario)])
+def salvar_proxy(proxy: str = Form(...)):
+    proxy = proxy.strip()
+    if not re.fullmatch(r"(https?|socks5h?)://[^\s/]+(:\d{1,5})?/?", proxy, re.I):
+        raise HTTPException(400, "Use o formato http://usuario:senha@endereco:porta (ou socks5://...).")
+    with trava:
+        cfg = ler_config()
+        cfg["proxy"] = proxy
+        gravar_config(cfg)
+    return situacao_downloads()
+
+
+@app.delete("/api/downloads/proxy", dependencies=[Depends(usuario)])
+def remover_proxy():
+    with trava:
+        cfg = ler_config()
+        cfg.pop("proxy", None)
+        gravar_config(cfg)
+    return situacao_downloads()
+
+
+@app.post("/api/downloads/cookies", dependencies=[Depends(usuario)])
+def salvar_cookies(arquivo: UploadFile = File(...)):
+    conteudo = arquivo.file.read(2 * 1024 * 1024 + 1)
+    if len(conteudo) > 2 * 1024 * 1024:
+        raise HTTPException(400, "Esse arquivo é grande demais para um arquivo de cookies.")
+    texto = conteudo.decode("utf-8", errors="replace")
+    linhas = [l for l in texto.splitlines() if l.strip() and not l.startswith("#") or l.startswith("#HttpOnly_")]
+    validas = [l for l in linhas if len(l.split("\t")) >= 7]
+    if not validas:
+        raise HTTPException(400, "Não reconheci o arquivo. Exporte os cookies no formato Netscape (cookies.txt).")
+    if not any("youtube.com" in l.split("\t")[0] for l in validas):
+        raise HTTPException(400, "O arquivo não tem cookies do youtube.com. Exporte com o YouTube aberto e logado.")
+    fd = os.open(COOKIES + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        if not texto.startswith("# Netscape HTTP Cookie File"):
+            f.write("# Netscape HTTP Cookie File\n")
+        f.write(texto)
+    os.replace(COOKIES + ".tmp", COOKIES)
+    return situacao_downloads()
+
+
+@app.delete("/api/downloads/cookies", dependencies=[Depends(usuario)])
+def remover_cookies():
+    if os.path.exists(COOKIES):
+        os.remove(COOKIES)
+    return situacao_downloads()
 
 
 # ---------------- videos e cortes ----------------

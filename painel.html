@@ -265,6 +265,17 @@ fieldset legend { padding: 0; }
 .estado-chave { font-size: 13px; font-weight: 650; white-space: nowrap; }
 .estado-chave.sim::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1F8A5B; margin-right: 6px; }
 .estado-chave.nao { color: var(--tinta-suave); }
+.opcao-download { display: grid; gap: 10px; padding: 18px 0; border-top: 1px solid var(--linha); }
+.opcao-download:first-of-type { border-top: 0; padding-top: 0; }
+.opcao-download .cabeca { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.opcao-download .cabeca span { font-size: 13px; color: var(--tinta-suave); }
+.opcao-download .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.opcao-download .linha input[type=password] { flex: 1 1 280px; }
+.opcao-download input[type=file] { font-size: 14px; flex: 1 1 240px; }
+.opcao-download .ajuda { font-size: 14px; color: var(--tinta-suave); max-width: 70ch; }
+.opcao-download details { font-size: 14px; color: var(--tinta-suave); }
+.opcao-download details summary { cursor: pointer; color: var(--tinta); font-weight: 600; }
+.opcao-download ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; max-width: 64ch; }
 .form-senha { display: grid; gap: 14px; max-width: 380px; }
 
 /* aviso flutuante */
@@ -477,6 +488,40 @@ fieldset legend { padding: 0; }
           </form>
         </div>
 
+        <div class="painel" id="painel-downloads">
+          <h3>Downloads do YouTube</h3>
+          <p class="sub2">O YouTube costuma bloquear downloads que saem de servidores. Estas duas opções ajudam a passar pelo bloqueio, e dá para usar as duas juntas. Os outros sites não precisam disso.</p>
+
+          <div class="opcao-download">
+            <div class="cabeca"><strong>Proxy residencial</strong><div class="estado-chave" id="estado-proxy"></div></div>
+            <span class="ajuda">O jeito mais confiável: o download sai por um endereço de internet comum, e não pelo servidor. É um serviço pago, cobrado pelo volume de dados.</span>
+            <form id="form-proxy" class="linha" novalidate>
+              <input name="proxy" type="password" autocomplete="off" placeholder="http://usuario:senha@endereco:porta" aria-label="Endereço do proxy">
+              <button class="botao pequeno" type="submit">Salvar proxy</button>
+            </form>
+          </div>
+
+          <div class="opcao-download">
+            <div class="cabeca"><strong>Cookies do YouTube</strong><div class="estado-chave" id="estado-cookies"></div></div>
+            <span class="ajuda">Grátis, mas num servidor nem sempre basta sozinho. Use uma conta secundária do YouTube: a conta usada pode ser bloqueada.</span>
+            <form id="form-cookies" class="linha" novalidate>
+              <input name="arquivo" type="file" accept=".txt,text/plain" aria-label="Arquivo cookies.txt">
+              <button class="botao pequeno" type="submit">Enviar cookies</button>
+            </form>
+            <details>
+              <summary>Como exportar os cookies</summary>
+              <ol>
+                <li>Abra uma janela anônima no Chrome e entre na conta secundária do YouTube.</li>
+                <li>Na mesma janela, abra youtube.com/robots.txt.</li>
+                <li>Exporte os cookies com a extensão “Get cookies.txt LOCALLY”, no formato Netscape.</li>
+                <li>Feche a janela anônima sem sair da conta, para os cookies continuarem valendo.</li>
+                <li>Envie o arquivo aqui.</li>
+              </ol>
+            </details>
+          </div>
+          <p class="erro-form" id="downloads-erro" role="alert"></p>
+        </div>
+
         <div class="painel">
           <h3>Senha de acesso</h3>
           <p class="sub2">Ao trocar a senha, as outras sessões abertas são encerradas.</p>
@@ -624,6 +669,7 @@ async function abrirApp() {
   if (!location.hash) location.hash = "#/cortes";
   mudarVista();
   carregarChaves();
+  carregarDownloads();
   atualizarJobs();
 }
 function mudarVista() {
@@ -922,6 +968,48 @@ $("#form-chaves").addEventListener("click", async ev => {
   try { mostrarChaves(await api(`/api/chaves/${b.dataset.remover}`, { method: "DELETE" })); aviso("Chave removida"); }
   catch (e) { aviso(e.message, true); }
 });
+function mostrarDownloads(d) {
+  [["proxy", "#estado-proxy"], ["cookies", "#estado-cookies"]].forEach(([nome, sel]) => {
+    const el = $(sel);
+    el.className = "estado-chave " + (d[nome] ? "sim" : "nao");
+    el.innerHTML = d[nome]
+      ? `Configurado <button class="botao perigo pequeno" type="button" data-remover-download="${nome}">Remover</button>`
+      : "Não configurado";
+  });
+}
+async function carregarDownloads() {
+  try { mostrarDownloads(await api("/api/downloads")); } catch (e) {}
+}
+$("#form-proxy").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const form = ev.target, erro = $("#downloads-erro");
+  erro.textContent = "";
+  if (!form.proxy.value.trim()) { erro.textContent = "Cole o endereço do proxy."; return; }
+  travar(form, true);
+  try { mostrarDownloads(await api("/api/downloads/proxy", { method: "POST", body: new FormData(form) })); form.reset(); aviso("Proxy salvo"); }
+  catch (e) { erro.textContent = e.message; }
+  finally { travar(form, false); }
+});
+$("#form-cookies").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const form = ev.target, erro = $("#downloads-erro");
+  erro.textContent = "";
+  if (!form.arquivo.files.length) { erro.textContent = "Escolha o arquivo cookies.txt."; return; }
+  travar(form, true);
+  try { mostrarDownloads(await api("/api/downloads/cookies", { method: "POST", body: new FormData(form) })); form.reset(); aviso("Cookies enviados"); }
+  catch (e) { erro.textContent = e.message; }
+  finally { travar(form, false); }
+});
+$("#painel-downloads").addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-remover-download]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    mostrarDownloads(await api(`/api/downloads/${b.dataset.removerDownload}`, { method: "DELETE" }));
+    aviso(b.dataset.removerDownload === "proxy" ? "Proxy removido" : "Cookies removidos");
+  } catch (e) { aviso(e.message, true); }
+});
+
 $("#form-senha").addEventListener("submit", async ev => {
   ev.preventDefault();
   const form = ev.target, erro = $("#senha-erro");
