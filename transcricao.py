@@ -88,15 +88,28 @@ def _via_local(video, idioma):
 
     tamanho = os.environ.get("WHISPER_MODELO_LOCAL", "small")
     modelo = WhisperModel(tamanho, device="auto", compute_type="int8")
-    with tempfile.TemporaryDirectory() as tmp:
-        audio = os.path.join(tmp, "audio.mp3")
-        _extrair_audio(video, audio)
-        segmentos, _info = modelo.transcribe(audio, language=idioma, word_timestamps=True, vad_filter=True)
-        palavras = []
-        for seg in segmentos:
-            for p in seg.words or []:
-                palavras.append({"w": p.word.strip(), "s": round(p.start, 3), "e": round(p.end, 3)})
+    # o audio e lido pelo ffmpeg e entregue pronto ao modelo: assim o faster-whisper
+    # nao usa a biblioteca PyAV, que mudou de interface nas versoes novas
+    audio = _audio_em_memoria(video)
+    if audio.size == 0:
+        raise RuntimeError("O video nao tem trilha de audio.")
+    segmentos, _info = modelo.transcribe(audio, language=idioma, word_timestamps=True, vad_filter=True)
+    palavras = []
+    for seg in segmentos:
+        for p in seg.words or []:
+            palavras.append({"w": p.word.strip(), "s": round(p.start, 3), "e": round(p.end, 3)})
     return {"duracao": duracao_midia(video), "palavras": palavras}
+
+
+def _audio_em_memoria(video):
+    """Audio mono 16 kHz em float32, do jeito que o Whisper espera."""
+    import numpy as np
+
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
+                        "-f", "s16le", "-"], capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError("Nao consegui ler o audio do video: " + r.stderr.decode(errors="replace")[-300:])
+    return np.frombuffer(r.stdout, np.int16).astype(np.float32) / 32768.0
 
 
 def transcrever(video, backend="auto", idioma="pt", cache=None):
