@@ -31,6 +31,8 @@
   .corte .meta { font-size: 12px; color: var(--suave); }
   .corte a { color: var(--cor); font-size: 13px; }
   pre { white-space: pre-wrap; color: var(--erro); font-size: 12px; margin: 10px 0 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .meta { font-size: 13px; color: var(--suave); font-weight: 400; }
   #aviso { color: var(--suave); font-size: 14px; margin-top: 10px; min-height: 20px; }
   @media (max-width: 640px) { form { grid-template-columns: 1fr 1fr; } }
 </style>
@@ -56,6 +58,17 @@
       <div class="cheio"><button id="enviar" type="submit">Gerar cortes</button><div id="aviso"></div></div>
     </form>
   </div>
+
+  <details class="cartao" id="chaves">
+    <summary>Chaves de IA <span id="resumo-chaves" class="meta"></span></summary>
+    <p class="meta">Groq ou OpenAI: transcrição rápida. Anthropic (ou as outras): escolha dos melhores momentos. Sem chave, a transcrição roda no servidor (mais lenta) e a escolha é por regras (cortes piores). Campo vazio mantém a chave atual.</p>
+    <form id="form-chaves">
+      <div class="cheio"><label>Groq <span id="st-GROQ_API_KEY"></span></label><input name="GROQ_API_KEY" type="password" autocomplete="off" placeholder="gsk_..."></div>
+      <div class="cheio"><label>OpenAI <span id="st-OPENAI_API_KEY"></span></label><input name="OPENAI_API_KEY" type="password" autocomplete="off" placeholder="sk-..."></div>
+      <div class="cheio"><label>Anthropic <span id="st-ANTHROPIC_API_KEY"></span></label><input name="ANTHROPIC_API_KEY" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
+      <div class="cheio"><button type="submit">Salvar chaves</button> <span id="aviso-chaves" class="meta"></span></div>
+    </form>
+  </details>
 
   <div id="lista"></div>
 </main>
@@ -115,6 +128,23 @@ document.getElementById('form').addEventListener('submit', e => {
   req.onerror = () => { botao.disabled = false; aviso.textContent = 'Falha de conexão no envio.'; };
   botao.disabled = true;
   req.send(new FormData(e.target));
+});
+
+function mostrarChaves(c) {
+  let n = 0;
+  for (const nome in c) {
+    document.getElementById('st-' + nome).textContent = c[nome] ? '(configurada)' : '(sem chave)';
+    if (c[nome]) n++;
+  }
+  document.getElementById('resumo-chaves').textContent = n ? '· ' + n + ' configurada(s)' : '· nenhuma configurada';
+}
+fetch('/api/chaves').then(r => r.json()).then(mostrarChaves).catch(() => {});
+document.getElementById('form-chaves').addEventListener('submit', async e => {
+  e.preventDefault();
+  const av = document.getElementById('aviso-chaves');
+  const r = await fetch('/api/chaves', { method: 'POST', body: new FormData(e.target) });
+  const d = await r.json();
+  if (r.ok) { mostrarChaves(d); e.target.reset(); av.textContent = 'Salvo.'; } else { av.textContent = d.detail || 'Falhou.'; }
 });
 
 atualizar();

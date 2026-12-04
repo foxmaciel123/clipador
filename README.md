@@ -5,10 +5,10 @@ palavra por palavra, mais um `cortes.json` com titulo, nota e legenda do post.
 
 ## Subir o painel (Docker)
 
-    cp .env.example .env    # defina PAINEL_SENHA e as chaves
     docker compose up -d --build
 
-Abra http://IP-DO-SERVIDOR:8080 (usuario `pixelpro`, senha do .env).
+Abra http://IP-DO-SERVIDOR:8080. No primeiro acesso o painel pede para criar a
+senha (usuario `pixelpro`). As chaves de IA sao coladas no proprio painel.
 Envie o video, acompanhe a fila e baixe os cortes. Um video por vez.
 
 ## Instalar sem Docker (linha de comando)
