@@ -144,7 +144,7 @@ def gancho_por_regra(palavras, maximo=9):
 
 # ---------------- zoom ----------------
 
-NIVEIS = {"dinamico": (1.15, 0.035), "leve": (1.07, 0.02), "desligado": (1.0, 0.0)}
+NIVEIS = {"dinamico": (1.28, 0.07), "leve": (1.13, 0.04), "desligado": (1.0, 0.0)}
 
 
 def expressao_zoom(trocas, duracao, modo, layout):
@@ -155,7 +155,7 @@ def expressao_zoom(trocas, duracao, modo, layout):
     if layout == "split":      # dois rostos empilhados: zoom forte cortaria as pessoas
         salto = 1.0
     elif layout == "fit":      # quadro inteiro do produto: zoom contido
-        salto = min(salto, 1.08)
+        salto = min(salto, 1.12)
     limites = [0.0]
     for t in sorted(trocas):
         if t - limites[-1] >= ESPACO_ZOOM and duracao - t >= 1.2:

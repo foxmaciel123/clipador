@@ -722,15 +722,21 @@ def listar():
 
 
 @app.post("/api/jobs/{job_id}/refazer", dependencies=[Depends(usuario)])
-def refazer(job_id: str):
+def refazer(job_id: str, perfil: str = Form("")):
+    """Gera os cortes de novo (com o mesmo perfil ou outro). Video e transcricao sao reaproveitados."""
     job = ler_job_bruto(job_id)
-    if job["status"] != "erro":
-        raise HTTPException(409, "Só dá para refazer um vídeo que deu erro.")
+    if job["status"] not in ("erro", "pronto"):
+        raise HTTPException(409, "Espere o processamento atual terminar para refazer.")
+    if perfil:
+        job["estilo"] = perfil_por_id(perfil)
     pasta = os.path.join(pasta_job(job_id), "cortes")
     if os.path.isdir(pasta):  # mantem a transcricao para nao pagar de novo
         for nome in os.listdir(pasta):
             if nome != "transcricao.json":
                 os.remove(os.path.join(pasta, nome))
+    zip_antigo = os.path.join(pasta_job(job_id), "cortes.zip")
+    if os.path.exists(zip_antigo):
+        os.remove(zip_antigo)
     for campo in ("erro", "detalhe", "terminou", "comecou"):
         job.pop(campo, None)
     job["status"] = "na fila"

@@ -40,7 +40,7 @@ def _agrupar(palavras, letras_max):
     for i, p in enumerate(palavras):
         if not p["t"]:
             continue
-        if atual and (len(atual) >= 6 or letras + len(p["t"]) + 1 > letras_max):
+        if atual and (len(atual) >= 3 or letras + len(p["t"]) + 1 > letras_max):
             grupos.append(atual)
             atual, letras = [], 0
         atual.append(p)
@@ -66,19 +66,19 @@ def gerar_ass(palavras, destino, e, layout="crop", chaves=(), gancho=None, durac
     if e["legenda"] == "caixa":
         borda, contorno, sombra, cor_borda = 3, 16, 0, "&H38101010"
     else:
-        borda, contorno, sombra, cor_borda = 1, 7, 3, preto
+        borda, contorno, sombra, cor_borda = 1, 9, 4, preto
     if layout == "split" or e["posicao"] == "meio":
         alinhamento, margem = 5, 0
     else:
         alinhamento, margem = 2, 430
     estilos = (f"Style: Corte,{f['familia']},{f['tamanho']},{branco},{branco},{cor_borda},&H80000000,"
-               f"{f['negrito']},0,0,0,100,100,0,0,{borda},{contorno},{sombra},{alinhamento},60,60,{margem},1\n")
+               f"{f['negrito']},0,0,0,100,100,0,0,{borda},{contorno},{sombra},{alinhamento},50,50,{margem},1\n")
 
     # gancho: caixa na cor da marca, texto escuro ou claro conforme o contraste
-    tamanho_gancho = int(f["tamanho"] * 0.86)
+    tamanho_gancho = int(f["tamanho"] * 0.72)
     texto_gancho = "&H00101010" if est.cor_clara(e["cor"]) else branco
     estilos += (f"Style: Gancho,{f['familia']},{tamanho_gancho},{texto_gancho},{texto_gancho},{destaque},&H00000000,"
-                f"{f['negrito']},0,0,0,100,100,0,0,3,18,0,8,90,90,250,1\n")
+                f"{f['negrito']},0,0,0,100,100,0,0,3,24,0,8,80,80,230,1\n")
 
     itens = [{"w": p["w"], "t": _texto(p["w"], e["maiusculas"]), "s": p["s"], "e": p["e"], "i": i}
              for i, p in enumerate(palavras)]
@@ -107,10 +107,11 @@ def gerar_ass(palavras, destino, e, layout="crop", chaves=(), gancho=None, durac
                 fim = ini + 0.04
             partes = []
             for p in grupo:
-                tam = 118 if p["i"] in chaves else 100
+                chave = p["i"] in chaves
+                tam = 128 if chave else 100
                 if p is ativa:
-                    tam += 8
-                cor = destaque if (p is ativa or p["i"] in chaves) else branco
+                    tam += 14
+                cor = destaque if chave else branco
                 partes.append(f"{{\\c{cor}\\fscx{tam}\\fscy{tam}}}{p['t']}")
             linhas.append(f"Dialogue: 0,{_tempo(ini)},{_tempo(fim)},Corte,,0,0,0,,{' '.join(partes)}\n")
 

@@ -13,12 +13,12 @@ PASTA_FONTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fontes"
 # familia: nome que o libass procura dentro de fontes/; tamanho em px a 1080x1920;
 # letras: quantas letras cabem numa linha de legenda sem estourar a largura
 FONTES = {
-    "Poppins": {"arquivo": "Poppins-Bold.ttf", "familia": "Poppins", "negrito": -1, "tamanho": 88, "letras": 17},
-    "Anton": {"arquivo": "Anton-Regular.ttf", "familia": "Anton", "negrito": 0, "tamanho": 108, "letras": 22},
-    "Archivo Black": {"arquivo": "ArchivoBlack-Regular.ttf", "familia": "Archivo Black", "negrito": 0, "tamanho": 80, "letras": 16},
-    "Inter": {"arquivo": "Inter-ExtraBold.otf", "familia": "Inter ExtraBold", "negrito": 0, "tamanho": 86, "letras": 17},
-    "Kanit": {"arquivo": "Kanit-ExtraBold.ttf", "familia": "Kanit ExtraBold", "negrito": 0, "tamanho": 90, "letras": 17},
-    "Bebas Neue": {"arquivo": "BebasNeue-Regular.ttf", "familia": "Bebas Neue", "negrito": 0, "tamanho": 118, "letras": 22},
+    "Poppins": {"arquivo": "Poppins-Bold.ttf", "familia": "Poppins", "negrito": -1, "tamanho": 118, "letras": 12},
+    "Anton": {"arquivo": "Anton-Regular.ttf", "familia": "Anton", "negrito": 0, "tamanho": 146, "letras": 17},
+    "Archivo Black": {"arquivo": "ArchivoBlack-Regular.ttf", "familia": "Archivo Black", "negrito": 0, "tamanho": 108, "letras": 11},
+    "Inter": {"arquivo": "Inter-ExtraBold.otf", "familia": "Inter ExtraBold", "negrito": 0, "tamanho": 116, "letras": 12},
+    "Kanit": {"arquivo": "Kanit-ExtraBold.ttf", "familia": "Kanit ExtraBold", "negrito": 0, "tamanho": 120, "letras": 12},
+    "Bebas Neue": {"arquivo": "BebasNeue-Regular.ttf", "familia": "Bebas Neue", "negrito": 0, "tamanho": 156, "letras": 18},
 }
 
 OPCOES = {
@@ -35,7 +35,7 @@ PADRAO = {
     "legenda": "contorno",
     "posicao": "baixo",
     "maiusculas": True,
-    "gancho": "inicio",
+    "gancho": "todo",
     "zoom": "dinamico",
     "cortar_silencio": True,
 }

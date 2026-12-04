@@ -222,6 +222,10 @@ fieldset legend { padding: 0; }
 @keyframes pulso { 50% { background: #FFEE9A; } }
 .etapas .detalhe { font-size: 14px; color: var(--tinta-suave); margin-left: 10px; }
 
+.refazer-caixa { margin-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; background: var(--superficie); border: 1px solid var(--linha); }
+.refazer-caixa label { font-size: 14px; font-weight: 600; }
+.refazer-caixa select.campo-select { min-height: 38px; width: auto; flex: 0 1 300px; min-width: 200px; }
+.refazer-caixa span { font-size: 13px; color: var(--tinta-suave); flex-basis: 100%; }
 .falha { margin-top: 16px; background: var(--alerta-fundo); border: 1px solid #EDC2C8; border-radius: 10px; padding: 14px 16px; }
 .falha p { margin: 0; color: var(--alerta); font-weight: 600; }
 .falha details { margin-top: 8px; font-size: 13px; }
@@ -939,20 +943,31 @@ function jobHTML(job) {
   if (job.status === "pronto") {
     const n = (job.cortes || []).length;
     acoes = `${n ? `<a class="botao pequeno" href="/api/jobs/${job.id}/zip">Baixar todos</a>` : ""}
+             <button class="botao secundario pequeno" type="button" data-abrir-refazer="${job.id}">Refazer</button>
              <button class="botao perigo pequeno" type="button" data-apagar="${job.id}">Apagar</button>`;
     corpo = cortesHTML(job);
   } else if (job.status === "erro") {
-    acoes = `<button class="botao pequeno" type="button" data-refazer="${job.id}">Refazer</button>
+    acoes = `<button class="botao pequeno" type="button" data-abrir-refazer="${job.id}">Refazer</button>
              <button class="botao perigo pequeno" type="button" data-apagar="${job.id}">Apagar</button>`;
     corpo = `<div class="falha"><p>${esc(job.erro || "O processamento falhou.")}</p>
       ${job.detalhe ? `<details><summary>Ver detalhes técnicos</summary><pre>${esc(job.detalhe)}</pre></details>` : ""}</div>`;
   } else {
     corpo = etapasHTML(job);
   }
+  const atualId = job.estilo && job.estilo.id;
+  const opcoes = perfis.map(pf => `<option value="${esc(pf.id)}"${pf.id === atualId ? " selected" : ""}>${esc(pf.nome)}</option>`).join("");
+  const refazer = job.status === "pronto" || job.status === "erro" ? `
+    <div class="refazer-caixa" id="refazer-${job.id}" hidden>
+      <label for="refazer-perfil-${job.id}">Refazer com o perfil</label>
+      <select id="refazer-perfil-${job.id}" class="campo-select">${opcoes}</select>
+      <button class="botao pequeno" type="button" data-refazer="${job.id}">Refazer cortes</button>
+      <button class="botao secundario pequeno" type="button" data-fechar-refazer="${job.id}">Cancelar</button>
+      <span>Os cortes atuais deste vídeo são substituídos. O vídeo e a transcrição são reaproveitados, então é mais rápido que da primeira vez.</span>
+    </div>` : "";
   return `<div class="video-topo">
       <div><h3 class="video-nome">${esc(job.nome)}</h3><p class="video-meta">${esc(meta)}${origemHTML}</p></div>
       <div class="video-acoes">${acoes}</div>
-    </div>${corpo}`;
+    </div>${refazer}${corpo}`;
 }
 
 function assinatura(job) {
@@ -996,7 +1011,7 @@ async function atualizarJobs() {
 }
 
 $("#lista").addEventListener("click", async ev => {
-  const alvo = ev.target.closest("[data-apagar],[data-refazer],[data-copiar],[data-ir]");
+  const alvo = ev.target.closest("[data-apagar],[data-refazer],[data-copiar],[data-ir],[data-abrir-refazer],[data-fechar-refazer]");
   if (!alvo) return;
   if (alvo.dataset.ir) {
     const card = document.getElementById("corte-" + alvo.dataset.ir);
@@ -1020,10 +1035,21 @@ $("#lista").addEventListener("click", async ev => {
     atualizarJobs();
     return;
   }
+  if (alvo.dataset.abrirRefazer) {
+    const caixa = document.getElementById("refazer-" + alvo.dataset.abrirRefazer);
+    caixa.hidden = false; caixa.querySelector("select").focus();
+    return;
+  }
+  if (alvo.dataset.fecharRefazer) {
+    document.getElementById("refazer-" + alvo.dataset.fecharRefazer).hidden = true;
+    return;
+  }
   if (alvo.dataset.refazer) {
+    const id = alvo.dataset.refazer, dados = new FormData();
+    dados.append("perfil", document.getElementById("refazer-perfil-" + id).value || "");
     alvo.disabled = true;
-    try { await api(`/api/jobs/${alvo.dataset.refazer}/refazer`, { method: "POST" }); aviso("Vídeo de volta na fila"); }
-    catch (e) { aviso(e.message, true); }
+    try { await api(`/api/jobs/${id}/refazer`, { method: "POST", body: dados }); aviso("Vídeo de volta na fila"); }
+    catch (e) { aviso(e.message, true); alvo.disabled = false; }
     atualizarJobs();
   }
 });
@@ -1156,6 +1182,7 @@ async function carregarPerfis() {
     carregarFontesPrevia(infoPerfis.fontes);
     $("#pf-fonte").innerHTML = Object.keys(infoPerfis.fontes).map(n => `<option value="${esc(n)}" style="font-family:'Clip ${esc(n)}'">${esc(n)}</option>`).join("");
     desenharPerfis();
+    estado.assinaturas = {}; if (estado.jobs.length) desenharLista(estado.jobs);
   } catch (e) {}
 }
 function lerEditor() {
