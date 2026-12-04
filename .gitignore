@@ -1,0 +1,4 @@
+.env
+dados/
+__pycache__/
+cortes_*/

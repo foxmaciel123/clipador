@@ -1,0 +1,6 @@
+requests
+opencv-python-headless
+faster-whisper
+fastapi
+uvicorn
+python-multipart

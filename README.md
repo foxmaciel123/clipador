@@ -1,0 +1,54 @@
+# Clipador - motor de cortes (v1)
+
+Entra um video longo, saem cortes verticais 1080x1920 com legenda animada
+palavra por palavra, mais um `cortes.json` com titulo, nota e legenda do post.
+
+## Subir o painel (Docker)
+
+    cp .env.example .env    # defina PAINEL_SENHA e as chaves
+    docker compose up -d --build
+
+Abra http://IP-DO-SERVIDOR:8080 (usuario `pixelpro`, senha do .env).
+Envie o video, acompanhe a fila e baixe os cortes. Um video por vez.
+
+## Instalar sem Docker (linha de comando)
+
+Precisa de Python 3.10+ e ffmpeg (com libass) no servidor.
+
+    pip install -r requirements.txt
+    cp .env.example .env    # e preencha as chaves
+
+Fonte da legenda: Poppins (instale no sistema ou troque com `--fonte`).
+
+## Usar
+
+    python clipador.py video.mp4
+    python clipador.py podcast.mp4 -n 8 --min 25 --max 75
+    python clipador.py live.mp4 --enquadramento fit
+
+| Opcao | O que faz |
+|---|---|
+| `-n` | quantidade de cortes (padrao 5) |
+| `--min` / `--max` | duracao de cada corte em segundos (padrao 20 a 60) |
+| `--enquadramento` | `auto`, `crop` (1 pessoa), `split` (2 pessoas), `fit` (quadro inteiro, fundo desfocado) |
+| `--whisper` | `auto`, `groq`, `openai` ou `local` |
+| `--sem-ia` | escolhe os momentos por regras, sem chamar IA |
+| `--sem-legenda` | nao queima a legenda |
+| `--transcricao arq.json` | reaproveita uma transcricao pronta |
+
+A transcricao fica salva na pasta de saida; rodar de novo no mesmo video nao
+paga a transcricao outra vez.
+
+## Como funciona
+
+1. `transcricao.py` - extrai o audio e transcreve com tempo por palavra.
+2. `selecao.py` - a IA le a transcricao e devolve os trechos com gancho, com nota de 0 a 100.
+3. `enquadramento.py` - detecta rostos no trecho e escolhe o layout 9:16.
+4. `legendas.py` - gera a legenda animada.
+5. `clipador.py` - junta tudo e renderiza com o ffmpeg.
+
+## Limites desta versao
+
+- O recorte e fixo por corte (posicao mediana do rosto); nao acompanha quem anda pelo quadro.
+- No podcast o layout mostra os dois empilhados; ainda nao alterna para quem esta falando.
+- O detector de rosto e o Haar do OpenCV: funciona com rosto de frente, falha de perfil.

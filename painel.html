@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipador</title>
+<style>
+  :root { --fundo:#0e0f13; --cartao:#181a21; --borda:#2a2d38; --texto:#eceef4; --suave:#9499a8; --cor:#ffd60a; --erro:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.02em; }
+  h1 span { color: var(--cor); }
+  .sub { color: var(--suave); margin: 0 0 24px; }
+  .cartao { background: var(--cartao); border:1px solid var(--borda); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+  form { display:grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items:end; }
+  .cheio { grid-column: 1 / -1; }
+  label { display:block; font-size: 13px; color: var(--suave); margin-bottom: 4px; }
+  input, select { width:100%; padding: 10px; border-radius: 9px; border:1px solid var(--borda); background:#0f1116; color:var(--texto); font: inherit; }
+  button { padding: 11px 18px; border:0; border-radius: 9px; background: var(--cor); color:#111; font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity:.5; cursor: wait; }
+  button.leve { background: transparent; color: var(--suave); border:1px solid var(--borda); font-weight: 500; padding: 6px 12px; font-size: 13px; }
+  .topo { display:flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .nome { font-weight: 600; overflow-wrap: anywhere; }
+  .selo { font-size: 12px; padding: 3px 10px; border-radius: 99px; border:1px solid var(--borda); color: var(--suave); white-space: nowrap; }
+  .selo.pronto { color:#111; background: var(--cor); border-color: var(--cor); }
+  .selo.erro { color: var(--erro); border-color: var(--erro); }
+  .cortes { display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 14px; }
+  .corte video { width:100%; aspect-ratio: 9/16; background:#000; border-radius: 10px; }
+  .corte .titulo { font-size: 14px; font-weight: 600; margin: 6px 0 2px; }
+  .corte .meta { font-size: 12px; color: var(--suave); }
+  .corte a { color: var(--cor); font-size: 13px; }
+  pre { white-space: pre-wrap; color: var(--erro); font-size: 12px; margin: 10px 0 0; }
+  #aviso { color: var(--suave); font-size: 14px; margin-top: 10px; min-height: 20px; }
+  @media (max-width: 640px) { form { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clip<span>ador</span></h1>
+  <p class="sub">Envie um vídeo longo e receba os cortes verticais legendados.</p>
+
+  <div class="cartao">
+    <form id="form">
+      <div class="cheio"><label for="video">Vídeo</label><input id="video" name="video" type="file" accept="video/*" required></div>
+      <div><label for="quantidade">Cortes</label><input id="quantidade" name="quantidade" type="number" min="1" max="20" value="5"></div>
+      <div><label for="minimo">Mínimo (s)</label><input id="minimo" name="minimo" type="number" min="5" max="170" value="20"></div>
+      <div><label for="maximo">Máximo (s)</label><input id="maximo" name="maximo" type="number" min="10" max="180" value="60"></div>
+      <div><label for="enquadramento">Enquadramento</label>
+        <select id="enquadramento" name="enquadramento">
+          <option value="auto">Automático</option>
+          <option value="crop">Uma pessoa</option>
+          <option value="split">Duas pessoas</option>
+          <option value="fit">Quadro inteiro (loja/produto)</option>
+        </select></div>
+      <div class="cheio"><button id="enviar" type="submit">Gerar cortes</button><div id="aviso"></div></div>
+    </form>
+  </div>
+
+  <div id="lista"></div>
+</main>
+<script>
+const lista = document.getElementById('lista'), aviso = document.getElementById('aviso');
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let assinatura = '';
+
+function desenhar(jobs) {
+  const nova = JSON.stringify(jobs.map(j => [j.id, j.status]));
+  if (nova === assinatura) return;      // nao redesenha (e nao interrompe video tocando) se nada mudou
+  assinatura = nova;
+  lista.innerHTML = jobs.map(j => {
+    const cls = j.status === 'pronto' ? 'pronto' : j.status === 'erro' ? 'erro' : '';
+    const cortes = (j.cortes || []).map(c => `
+      <div class="corte">
+        <video controls preload="metadata" src="/arquivos/${j.id}/${esc(c.arquivo)}"></video>
+        <div class="titulo">${esc(c.titulo)}</div>
+        <div class="meta">nota ${Math.round(c.nota)} · ${Math.round(c.duracao)}s</div>
+        ${c.legenda_post ? `<div class="meta">${esc(c.legenda_post)}</div>` : ''}
+        <a href="/arquivos/${j.id}/${esc(c.arquivo)}?baixar=1">Baixar</a>
+      </div>`).join('');
+    const fim = j.status === 'pronto' || j.status === 'erro';
+    return `<div class="cartao">
+      <div class="topo"><div class="nome">${esc(j.nome)}</div>
+        <div><span class="selo ${cls}">${esc(j.status)}</span>
+        ${fim ? `<button class="leve" data-apagar="${j.id}">Apagar</button>` : ''}</div></div>
+      ${j.erro ? `<pre>${esc(j.erro)}</pre>` : ''}
+      ${cortes ? `<div class="cortes">${cortes}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+async function atualizar() {
+  try { desenhar(await (await fetch('/api/jobs')).json()); } catch (e) {}
+}
+
+lista.addEventListener('click', async e => {
+  const id = e.target.dataset.apagar;
+  if (!id) return;
+  e.target.disabled = true;
+  await fetch('/api/jobs/' + id, { method: 'DELETE' });
+  atualizar();
+});
+
+document.getElementById('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const botao = document.getElementById('enviar');
+  const req = new XMLHttpRequest();
+  req.open('POST', '/api/jobs');
+  req.upload.onprogress = ev => { if (ev.lengthComputable) aviso.textContent = 'Enviando... ' + Math.round(ev.loaded / ev.total * 100) + '%'; };
+  req.onload = () => {
+    botao.disabled = false;
+    if (req.status === 200) { aviso.textContent = 'Vídeo recebido. Processando.'; e.target.reset(); atualizar(); }
+    else { let m = 'Falha no envio.'; try { m = JSON.parse(req.responseText).detail || m; } catch (x) {} aviso.textContent = m; }
+  };
+  req.onerror = () => { botao.disabled = false; aviso.textContent = 'Falha de conexão no envio.'; };
+  botao.disabled = true;
+  req.send(new FormData(e.target));
+});
+
+atualizar();
+setInterval(atualizar, 4000);
+</script>
+</body>
+</html>
