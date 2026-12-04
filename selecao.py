@@ -7,6 +7,7 @@ serve para testar o fluxo).
 import json
 import os
 import re
+import sys
 
 PAUSA_FRASE = 0.8  # silencio que encerra uma frase mesmo sem pontuacao
 MAX_PALAVRAS_FRASE = 40
@@ -249,7 +250,8 @@ def enriquecer(palavras):
         m = re.search(r"\{.*\}", resposta or "", re.S)
         dados = json.loads(m.group(0)) if m else {}
     except Exception as e:  # rede, JSON invalido etc.: segue com as regras
-        print(f"  aviso: edicao por IA falhou ({e}); usando regras.", flush=True)
+        sys.stdout.write(f"  aviso: edicao por IA falhou ({e}); usando regras.\n")  # uma escrita so: roda em paralelo
+        sys.stdout.flush()
         return None, None
     gancho = str(dados.get("gancho", "")).strip() or None
     chaves = []

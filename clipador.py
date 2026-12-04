@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
@@ -46,39 +47,49 @@ def tem_audio(video):
     return bool(r.stdout.strip())
 
 
-def renderizar(video, corte, palavras, pasta, indice, args, e, audio=True):
+def preparar(corte, palavras, e):
+    """Trecho do corte, palavras em tempo relativo e o novo relogio depois de cortar os silencios."""
     ini = max(corte["s"] - FOLGA_INICIO, 0)
     fim = corte["e"] + FOLGA_FIM
     dur = fim - ini
-    plano = enquadramento.analisar(video, ini, fim, args.enquadramento)
-
-    # palavras do corte em tempo relativo
     do_corte = [{"w": p["w"], "s": p["s"] - ini, "e": p["e"] - ini} for p in palavras
                 if p["s"] >= corte["s"] - 0.01 and p["e"] <= corte["e"] + 0.01]
-
-    # 1. silencios: o que fica e o novo relogio
     trechos = edicao.intervalos_de_fala(do_corte, dur, cortar=e["cortar_silencio"])
-    dur_final = edicao.duracao_final(trechos)
     finais = [{"w": p["w"], "s": edicao.remapear(p["s"], trechos), "e": edicao.remapear(p["e"], trechos)}
               for p in do_corte]
+    return {"ini": ini, "fim": fim, "dur": dur, "trechos": trechos,
+            "dur_final": edicao.duracao_final(trechos), "finais": finais}
 
-    # 2. gancho e palavras-chave (IA ou regras)
-    gancho, chaves = (None, None) if args.sem_ia else selecao.enriquecer(finais)
+
+def enriquecer(prep, sem_ia):
+    """Gancho e palavras-chave do corte (IA ou regras). Roda em paralelo com a renderizacao."""
+    finais = prep["finais"]
+    gancho, chaves = (None, None) if sem_ia else selecao.enriquecer(finais)
     if not gancho or not edicao.gancho_valido(gancho, finais):
         gancho = edicao.gancho_por_regra(finais)
     chaves = edicao.espacar(chaves if chaves is not None else edicao.chaves_por_regra(finais), finais)
+    return gancho, chaves
+
+
+def renderizar(video, prep, edicao_futura, pasta, indice, args, e, audio=True):
+    ini, dur, trechos = prep["ini"], prep["dur"], prep["trechos"]
+    dur_final, finais = prep["dur_final"], prep["finais"]
+    plano = enquadramento.analisar(video, ini, prep["fim"], args.enquadramento)
+    gancho, chaves = edicao_futura.result()  # a IA ja respondeu enquanto o rosto era analisado
 
     # 3. filtro de video: corte de silencio, enquadramento, zoom, legenda
-    filtro = enquadramento.montar_filtro(plano)
+    expr = edicao.expressao_zoom([finais[i]["s"] for i in chaves], dur_final, e["zoom"], plano["layout"])
+    zoom = edicao.filtro_zoom(expr, *enquadramento.ancora(plano)) if expr else None
+    # rosto unico: o zoom amplia direto o recorte original (uma ampliacao so, mais leve e mais nitida)
+    junto = zoom and plano["layout"] == "crop"
+    filtro = enquadramento.montar_filtro(plano, escala=zoom if junto else None)
     prefixo = "[0:v]fps=30"
     if e["cortar_silencio"] and trechos != [(0.0, round(round(dur * 30) / 30, 4))]:
         prefixo += f",select='{edicao.filtro_selecao(trechos)}',setpts=N/(30*TB)"
     filtro = filtro.replace("[0:v]", prefixo + "[base];[base]", 1)
-    expr = edicao.expressao_zoom([finais[i]["s"] for i in chaves], dur_final, e["zoom"], plano["layout"])
     corpo = filtro[:-len("[v]")]
-    if expr:
-        ax, ay = enquadramento.ancora(plano)
-        corpo += "," + edicao.filtro_zoom(expr, ax, ay)
+    if zoom and not junto:
+        corpo += "," + zoom
 
     nome = f"corte_{indice:02d}"
     if args.sem_legenda:
@@ -151,8 +162,12 @@ def main():
     e = est.carregar(args.estilo)
     audio = tem_audio(args.video)
     relatorio = []
-    for i, c in enumerate(cortes, 1):
-        arquivo, plano, extras = renderizar(args.video, c, palavras, pasta, i, args, e, audio)
+    preps = [preparar(c, palavras, e) for c in cortes]
+    # gancho e palavras-chave de todos os cortes pedidos a IA de uma vez, enquanto o primeiro renderiza
+    pool = ThreadPoolExecutor(max_workers=4)
+    futuras = [pool.submit(enriquecer, p, args.sem_ia) for p in preps]
+    for i, (c, prep, futura) in enumerate(zip(cortes, preps, futuras), 1):
+        arquivo, plano, extras = renderizar(args.video, prep, futura, pasta, i, args, e, audio)
         relatorio.append({
             "arquivo": arquivo, "titulo": c["titulo"], "nota": c["nota"],
             "inicio": round(c["s"], 2), "fim": round(c["e"], 2), "duracao": extras["duracao_final"],
@@ -160,7 +175,9 @@ def main():
             "gancho": extras["gancho"], "palavras_chave": extras["palavras_chave"],
             "silencio_cortado": extras["silencio_cortado"],
         })
-        print(f"    {arquivo}  nota {c['nota']:.0f}  {extras['duracao_final']:.0f}s  [{plano['layout']}]  {c['titulo']}", flush=True)
+        sys.stdout.write(f"    {arquivo}  nota {c['nota']:.0f}  {extras['duracao_final']:.0f}s  [{plano['layout']}]  {c['titulo']}\n")
+        sys.stdout.flush()
+    pool.shutdown()
 
     with open(os.path.join(pasta, "cortes.json"), "w", encoding="utf-8") as f:
         json.dump({"video": os.path.basename(args.video), "selecao": origem, "estilo": e, "cortes": relatorio},

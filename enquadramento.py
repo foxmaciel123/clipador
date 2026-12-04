@@ -35,7 +35,32 @@ def _par(v):
     return v - (v % 2)
 
 
-def _detectar_rostos(video, inicio, fim, passo=0.5, max_amostras=60):
+def _quadros_amostra(video, inicio, fim, w, h, max_amostras, so_chave):
+    """Quadros do trecho, ja pequenos e em cinza, direto do ffmpeg.
+
+    so_chave: decodifica so os quadros-chave (rapido em qualquer codec, inclusive AV1 a 60 fps).
+    Sem isso decodifica o trecho inteiro e pega quadros espacados.
+    """
+    import numpy as np
+
+    larg = min(640, w - w % 2)
+    alt = max(2, int(round(h * larg / w / 2)) * 2)
+    tam = larg * alt
+    dur = fim - inicio
+    passo = max(dur / max_amostras, 0.5)
+    espaco = f"(isnan(prev_selected_t)+gte(t-prev_selected_t,{passo:.3f}))"
+    seletor = f"eq(pict_type,I)*{espaco}" if so_chave else espaco
+    cmd = ["ffmpeg", "-v", "error", *(["-skip_frame", "nokey"] if so_chave else []),
+           "-ss", f"{inicio:.3f}", "-i", video, "-t", f"{dur:.3f}", "-an", "-sn", "-dn",
+           "-vf", f"select='{seletor}',scale={larg}:{alt},format=gray",
+           "-fps_mode", "passthrough", "-frames:v", str(max_amostras + 2), "-f", "rawvideo", "-"]
+    r = subprocess.run(cmd, capture_output=True, timeout=900)
+    dados = r.stdout
+    return [np.frombuffer(dados, np.uint8, count=tam, offset=i * tam).reshape(alt, larg)
+            for i in range(len(dados) // tam)], larg / w
+
+
+def _detectar_rostos(video, inicio, fim, max_amostras=24):
     import cv2
 
     xml = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modelos", "haarcascade_frontalface_default.xml")
@@ -44,28 +69,18 @@ def _detectar_rostos(video, inicio, fim, passo=0.5, max_amostras=60):
     cascata = cv2.CascadeClassifier(xml)
     if cascata.empty():
         raise RuntimeError("Detector de rosto nao encontrado (modelos/haarcascade_frontalface_default.xml).")
-    cap = cv2.VideoCapture(video)
-    dur = fim - inicio
-    passo = max(passo, dur / max_amostras)
+    w, h = info_video(video)  # o ffmpeg ja entrega o quadro girado (celular em pe)
+    quadros, escala = _quadros_amostra(video, inicio, fim, w, h, max_amostras, so_chave=True)
+    if len(quadros) < 4:  # quadros-chave raros demais: decodifica o trecho
+        quadros, escala = _quadros_amostra(video, inicio, fim, w, h, max_amostras, so_chave=False)
+    if not quadros:
+        raise RuntimeError("nao consegui ler quadros do video")
     amostras = []
-    t = inicio
-    while t < fim:
-        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-        ok, quadro = cap.read()
-        if not ok:
-            break
-        h, w = quadro.shape[:2]
-        escala = 640 / w if w > 640 else 1.0
-        cinza = cv2.cvtColor(quadro, cv2.COLOR_BGR2GRAY)
-        if escala != 1.0:
-            cinza = cv2.resize(cinza, None, fx=escala, fy=escala)
+    for cinza in quadros:
         minimo = int(cinza.shape[0] * 0.07)
         achados = cascata.detectMultiScale(cinza, scaleFactor=1.1, minNeighbors=6, minSize=(minimo, minimo))
-        rostos = [{"cx": (x + fw / 2) / escala, "cy": (y + fh / 2) / escala, "tam": fw / escala}
-                  for (x, y, fw, fh) in achados]
-        amostras.append(rostos)
-        t += passo
-    cap.release()
+        amostras.append([{"cx": (x + fw / 2) / escala, "cy": (y + fh / 2) / escala, "tam": fw / escala}
+                         for (x, y, fw, fh) in achados])
     return amostras
 
 
@@ -124,15 +139,18 @@ def _recorte(w, h, proporcao, cx, cy):
     return cw, ch, x, y
 
 
-def montar_filtro(plano):
-    """Cadeia de filtros que leva [0:v] ate 1080x1920 (rotulo de saida [v])."""
+def montar_filtro(plano, escala=None):
+    """Cadeia de filtros que leva [0:v] ate 1080x1920 (rotulo de saida [v]).
+
+    escala: no layout crop, troca a ampliacao fixa por outra (o zoom quadro a quadro ja em 1080x1920).
+    """
     w, h, layout = plano["w"], plano["h"], plano["layout"]
     if layout == "vertical":
         return (f"[0:v]scale={LARG}:{ALT}:force_original_aspect_ratio=decrease,"
                 f"pad={LARG}:{ALT}:(ow-iw)/2:(oh-ih)/2,setsar=1[v]")
     if layout == "crop":
         cw, ch, x, y = _recorte(w, h, LARG / ALT, plano["cx"], h / 2)
-        return f"[0:v]crop={cw}:{ch}:{x}:{y},scale={LARG}:{ALT},setsar=1[v]"
+        return f"[0:v]crop={cw}:{ch}:{x}:{y},{escala or f'scale={LARG}:{ALT}'},setsar=1[v]"
     if layout == "split":
         meio = ALT // 2
         partes = []
